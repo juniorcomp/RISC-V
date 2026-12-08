@@ -103,7 +103,6 @@ Cada registrador vetorial (\texttt{v0}--\texttt{v31}) armazena 128~bits particio
 \end{tabularx}}
 \end{table}
 
-Para operações com imediato (\texttt{vaddi}, \texttt{vslli}, \texttt{vsrli}), o imediato de 12~bits recebe extensão de sinal para 32~bits e é replicado (\emph{broadcast}) nas quatro \emph{lanes} por \texttt{expand\_imm\_to\_vector}. Para \texttt{vauipc}, o PC da instrução é replicado nas quatro \emph{lanes} e somado ao imediato superior deslocado de 12~bits. Nos deslocamentos lógicos (\texttt{vsll}, \texttt{vslli}, \texttt{vsrl}, \texttt{vsrli}), utilizam-se apenas os 5~bits menos significativos da quantidade de deslocamento em cada \emph{lane}, mantendo aderência à semântica RV32I.
 
 \clearpage
 
@@ -137,6 +136,7 @@ A reutilização exata das posições dos campos (\texttt{opcode[6:0]}, \texttt{
 \bottomrule
 \end{tabularx}}
 \end{table}
+
 
 \clearpage
 
@@ -203,7 +203,7 @@ A Figura~\ref{fig:pipeline_simd} ilustra a integração entre o estágio \texttt
 \end{itemize}
 
 \subsection*{3.2 Aferição de Estados Internos e Organização do Repositório}
-Como o simulador Digital trabalha nativamente com barramentos de até 64~bits por pino, \texttt{riscv\_cpu\_vector.vhd} particiona os sinais de depuração vetoriais de 128~bits em oito portas dedicadas de 32~bits: \texttt{vreg\_debug\_lane0\_o} a \texttt{vreg\_debug\_lane3\_o} (selecionadas por \texttt{vreg\_sel\_i}) e \texttt{valu\_result\_lane0\_o} a \texttt{valu\_result\_lane3\_o}, mantendo integralmente todas as portas de depuração escalares.
+Atendendo ao critério de observabilidade interna dos módulos VHDL, \texttt{vector\_alu.vhd} exporta explicitamente \texttt{vcarry\_o(3 downto 0)} e \texttt{voverflow\_o(3 downto 0)} (um bit de \emph{carry-out} e um de \emph{overflow} independente por \emph{lane}, calculados em aritmética de 33~bits). Na entidade de topo \texttt{riscv\_cpu\_vector.vhd}, como o simulador Digital trabalha nativamente com barramentos de até 64~bits por pino, os sinais vetoriais de 128~bits são particionados em oito portas dedicadas de 32~bits: \texttt{vreg\_debug\_lane0\_o} a \texttt{vreg\_debug\_lane3\_o} (selecionadas por \texttt{vreg\_sel\_i}) e \texttt{valu\_result\_lane0\_o} a \texttt{valu\_result\_lane3\_o}, preservando integralmente todas as portas de depuração escalares.
 
 O projeto integra o submódulo \texttt{RISC-V} (\url{https://github.com/juniorcomp/RISC-V}) vinculado ao repositório principal da disciplina (\url{https://github.com/juniorcomp/arqcomp_26_2}), isolando as bibliotecas VHDL da CPU básica (\texttt{Trabalho\_RiscV\_Digital\_Basic}) e da CPU vetorial (\texttt{Trabalho\_RiscV\_Digital\_SIMD}).
 
@@ -230,6 +230,30 @@ Todos os 15 módulos VHDL do diretório \texttt{Trabalho\_RiscV\_Digital\_SIMD} 
 \texttt{vauipc} & \texttt{vauipc v9, 1} (em \texttt{PC = 0x24}) & \texttt{v9 = [0x1024, 0x1024, 0x1024, 0x1024]} \\
 Coexistência escalar RV32I & \texttt{addi, add, sw, lw} + \emph{load-use} & \texttt{x3=17, x4=17, x5=27}, \texttt{stalls = 1} (OK) \\
 Pausa \texttt{load\_enable\_i = '1'} & Pausa por 4 ciclos + retomada & \texttt{PC} congelado; \texttt{v10 = [51, 51, 51, 51]} (OK) \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\subsection*{4.1 Isolamento entre Lanes (\texttt{vcarry\_o}/\texttt{voverflow\_o}) e Benchmark Escalar vs. SIMD}
+Para comprovar a independência estrita das quatro \emph{lanes} de 32~bits com operandos distintos entre si, o \emph{testbench} unitário \texttt{tb\_valu\_isolation.vhd} exercitou casos de borda na \texttt{vector\_alu}:
+\begin{itemize}
+  \item \textbf{Soma com \emph{carry} e \emph{overflow} seletivos:} aplicando \texttt{va = [5, 0xFFFFFFFF, 0x7FFFFFFF, 1]} e \texttt{vb = [3, 1, 1, 2]} (da lane~0 à~3), obteve-se \texttt{vresult = [8, 0x00000000, 0x80000000, 3]}, com \texttt{vcarry\_o = "0010"} e \texttt{voverflow\_o = "0100"} --- comprovando zero propagação de \emph{carry} da lane~1 para a lane~2 e detecção independente de \emph{overflow} com sinal na lane~2.
+  \item \textbf{Deslocamentos de borda (\texttt{SLL}/\texttt{SRL}):} deslocando \texttt{0x80000000} à esquerda e \texttt{0x00000001} à direita em \emph{lanes} alternadas, confirmou-se ausência total de vazamento de bits entre fronteiras de 32~bits (\texttt{PASS\_VALU\_ISOLATION}).
+\end{itemize}
+
+Por fim, comparou-se quantitativamente a execução do mesmo kernel algorítmico --- cálculo de $y = (a + b) \ll 1$ para 16 elementos inteiros --- na CPU básica (\texttt{tb\_bench\_scalar.vhd}, 16 iterações escalares) e na CPU vetorial (\texttt{tb\_bench\_simd.vhd}, 4 iterações vetoriais de 4 \emph{lanes}). A Tabela~\ref{tab:bench_simd} demonstra um \textbf{speedup real de $3{,}40\times$ em ciclos de clock} (redução de 119 para 35 ciclos e de 85 para 25 instruções), aproximando-se do teto teórico de $4\times$ das quatro \emph{lanes} paralelas.
+
+\begin{table}[H]
+\centering
+\caption{Comparação quantitativa no GHDL~6.0.0: kernel $y = (a + b) \ll 1$ para 16 elementos (Escalar vs. SIMD).}
+\label{tab:bench_simd}
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}L{4.2cm}C{2.0cm}C{2.2cm}C{1.8cm}C{1.6cm}Y@{}}
+\toprule
+\textbf{Implementação} & \textbf{Ciclos} & \textbf{Instruções} & \textbf{Flushes} & \textbf{CPI} & \textbf{Speedup} \\
+\midrule
+CPU Básica (Escalar RV32I) & 119 & 85 & 15 & 1,40 & $1{,}00\times$ \\
+CPU Vetorial (SIMD 4$\times$32b) & \textbf{35} & \textbf{25} & \textbf{3} & 1,40 & \textbf{$3{,}40\times$} \\
 \bottomrule
 \end{tabularx}}
 \end{table}

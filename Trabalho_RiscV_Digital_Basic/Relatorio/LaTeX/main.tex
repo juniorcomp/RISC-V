@@ -111,6 +111,7 @@ Controle de fluxo & J, I, B & \texttt{jal}, \texttt{jalr}, \texttt{beq}, \texttt
 \end{tabularx}}
 \end{table}
 
+
 \clearpage
 
 % ==================== SEÇÃO 2 ====================
@@ -182,7 +183,7 @@ A Figura~\ref{fig:pipeline_basic} ilustra a organização dos cinco estágios, o
 \end{itemize}
 
 \subsection*{2.2 Portas de Depuração e Aferição de Estados Internos}
-Atendendo ao critério de observabilidade dos módulos VHDL, \texttt{riscv\_cpu.vhd} exporta sinais internos dedicados para inspeção direta no Digital e em \emph{testbenches}: \texttt{pc\_debug\_o} (PC atual), \texttt{instr\_debug\_o} (instrução em \texttt{ID}), \texttt{alu\_result\_debug\_o} (saída da ALU em \texttt{EX}), \texttt{reg\_sel\_i}/\texttt{reg\_debug\_o} (leitura assíncrona de qualquer registrador \texttt{x0}--\texttt{x31}), \texttt{stage\_if\_pc\_o}, \texttt{stage\_id\_pc\_o}, \texttt{stage\_ex\_pc\_o} (rastreamento do avanço das instruções no pipeline), além de \texttt{hazard\_stall\_o} e \texttt{hazard\_flush\_o}.
+Atendendo diretamente ao critério de observabilidade dos módulos VHDL, os blocos internos e a entidade de topo exportam sinais dedicados para inspeção no Digital e em \emph{testbenches}: o módulo \texttt{alu.vhd} expõe explicitamente as saídas de depuração \texttt{carry\_o}, \texttt{overflow\_o} e \texttt{zero\_o} (calculadas em aritmética de 33~bits para aferição do \emph{carry-out} e \emph{borrow}), enquanto \texttt{riscv\_cpu.vhd} exporta \texttt{pc\_debug\_o} (PC atual), \texttt{instr\_debug\_o} (instrução em \texttt{ID}), \texttt{alu\_result\_debug\_o} (saída da ALU em \texttt{EX}), \texttt{reg\_sel\_i}/\texttt{reg\_debug\_o} (leitura assíncrona de qualquer registrador \texttt{x0}--\texttt{x31}), \texttt{stage\_if\_pc\_o}, \texttt{stage\_id\_pc\_o}, \texttt{stage\_ex\_pc\_o} (rastreamento do avanço das instruções no pipeline), além de \texttt{hazard\_stall\_o} e \texttt{hazard\_flush\_o}.
 
 \clearpage
 
@@ -233,6 +234,32 @@ Reset e pausa (\texttt{load\_enable}) & \texttt{load\_enable\_i = '1'} por 4 cic
 \bottomrule
 \end{tabularx}}
 \end{table}
+
+\subsection*{4.1 Rastreamento Ciclo a Ciclo de Hazards e Benchmark de Laço}
+A Tabela~\ref{tab:trace_basic} reproduz o traço real extraído do GHDL~6.0.0 entre os ciclos~18 e~25 de \texttt{tb\_riscv\_basic.vhd}, comprovando visualmente o funcionamento interno do pipeline: no ciclo~19, \texttt{lw} em \texttt{EX} (\texttt{PC=68}) seguido de \texttt{add} em \texttt{ID} (\texttt{PC=72}) aciona \texttt{STALL='1'}, congelando \texttt{IF}/\texttt{ID} no ciclo~20 e inserindo uma bolha (\texttt{EX\_PC=0}) para que, no ciclo~21, o \texttt{add} receba o dado via \emph{forwarding} (\texttt{ALU=16}). No ciclo~23, o desvio \texttt{beq} tomado (\texttt{PC=80}) dispara \texttt{FLUSH='1'}, zerando \texttt{ID}/\texttt{EX} no ciclo~24 e redirecionando a busca para o alvo \texttt{PC=88}.
+
+\begin{table}[H]
+\centering
+\caption{Traço real ciclo a ciclo extraído de \texttt{tb\_riscv\_basic.vhd} no GHDL~6.0.0 (janela de \emph{load-use stall} e \emph{branch flush}).}
+\label{tab:trace_basic}
+{\footnotesize\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}C{1.1cm}C{1.4cm}C{1.4cm}C{1.4cm}C{1.4cm}C{1.2cm}C{1.2cm}Y@{}}
+\toprule
+\textbf{Ciclo} & \textbf{IF\_PC} & \textbf{ID\_PC} & \textbf{EX\_PC} & \textbf{ALU} & \textbf{Stall} & \textbf{Flush} & \textbf{Evento no pipeline} \\
+\midrule
+18 & 72 & 68 & 64 & 0 & 0 & 0 & \texttt{sw} em EX; \texttt{lw} em ID \\
+19 & 76 & 72 & 68 & 0 & \textbf{1} & 1 & \emph{Load-use} detectado (\texttt{lw} em EX, \texttt{add} em ID) \\
+20 & 76 & 72 & \textbf{0} & 0 & 0 & 0 & IF/ID congelados; bolha injetada em EX \\
+21 & 80 & 76 & 72 & \textbf{16} & 0 & 0 & \texttt{add x18,x17,x2} conclui em EX com \emph{forwarding} \\
+22 & 84 & 80 & 76 & 7 & 0 & 0 & \texttt{beq} não tomado em EX; próximo \texttt{beq} em ID \\
+23 & 88 & 84 & 80 & 0 & 0 & \textbf{1} & \texttt{beq x1,x4,+8} tomado em EX $\to$ \emph{flush} \\
+24 & \textbf{88} & \textbf{0} & \textbf{0} & 0 & 0 & 0 & Instruções especulativas descartadas; PC no alvo \\
+25 & 92 & 88 & 0 & 0 & 0 & 0 & Fluxo normal retomado no destino (\texttt{bne}) \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+Adicionalmente, o \emph{testbench} \texttt{tb\_bench\_scalar.vhd} avaliou um laço algorítmico completo computando $y = (a + b) \ll 1$ para 16 elementos inteiros (acumulando $16 \times 16 = 256$ em \texttt{x5}). A CPU básica executou as 85 instruções dinâmicas em \textbf{119 ciclos de clock} (15 \emph{flushes} de desvio do laço, 0 \emph{stalls} de dados, \textbf{$\text{CPI} = 1{,}40$}), servindo de linha de base quantitativa para a comparação com a extensão vetorial SIMD.
 
 % ==================== SEÇÃO 5 ====================
 \section*{\color{pescblue}5. Conclusão}

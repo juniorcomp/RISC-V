@@ -29,7 +29,12 @@ Extensão SIMD da CPU RISC-V de 32 bits em pipeline de cinco estágios, adiciona
 
 ```powershell
 .\compile_vhdl.bat
-ghdl -a --std=08 --ieee=synopsys tb_riscv_simd.vhd
-ghdl -r --std=08 --ieee=synopsys tb_riscv_simd
+ghdl -a --std=08 --ieee=synopsys tb_riscv_simd.vhd tb_valu_isolation.vhd tb_bench_simd.vhd
+# Validação das 8 instruções vetoriais + coexistência escalar (com waveform opcional --vcd)
+ghdl -r --std=08 --ieee=synopsys tb_riscv_simd --vcd=wave_simd.vcd
+# Isolamento de carry/overflow (vcarry_o/voverflow_o) e shifts de borda nas 4 lanes
+ghdl -r --std=08 --ieee=synopsys tb_valu_isolation
+# Benchmark SIMD de 16 elementos (35 ciclos vs. 119 escalar -> speedup 3,40x)
+ghdl -r --std=08 --ieee=synopsys tb_bench_simd
 ```
-Saída esperada: `PASS_SIMD: All 8 vector instructions (4 lanes), v0 writability, vector forwarding, scalar RV32I coexistence (stalls=1), reset, and load_enable pause VERIFIED!`.
+Saída esperada: `PASS_SIMD`, `PASS_VALU_ISOLATION` e `BENCH_SIMD_16: cycles=35 instrs=25 flushes=3 stalls=0 lane0=64 sum_4lanes=256`. O arquivo `wave_simd.vcd` pode ser aberto no GTKWave para inspeção gráfica dos sinais.

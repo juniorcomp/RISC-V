@@ -200,6 +200,18 @@ begin
             if hazard_stall = '1' then stall_cnt := stall_cnt + 1; end if;
             if hazard_flush = '1' then flush_cnt := flush_cnt + 1; end if;
 
+            -- Traço ciclo a ciclo na janela de load-use stall e branch flush (ciclos 17 a 26)
+            if cyc >= 17 and cyc <= 26 then
+                report "TRACE_BASIC cyc=" & integer'image(cyc) &
+                       " IF_PC=" & integer'image(to_integer(unsigned(stage_if_pc))) &
+                       " ID_PC=" & integer'image(to_integer(unsigned(stage_id_pc))) &
+                       " EX_PC=" & integer'image(to_integer(unsigned(stage_ex_pc))) &
+                       " ALU=" & integer'image(to_integer(signed(alu_debug))) &
+                       " STALL=" & std_logic'image(hazard_stall) &
+                       " FLUSH=" & std_logic'image(hazard_flush)
+                    severity note;
+            end if;
+
             if cyc = 34 then
                 load_enable <= '1';
                 pc_before_pause := pc_debug;

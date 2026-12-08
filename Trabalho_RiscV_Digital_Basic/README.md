@@ -28,7 +28,10 @@ Implementação em VHDL sintetizável de uma CPU RISC-V de 32 bits (subconjunto 
 
 ```powershell
 .\compile_vhdl.bat
-ghdl -a --std=08 --ieee=synopsys riscv_cpu.vhd tb_riscv_basic.vhd
-ghdl -r --std=08 --ieee=synopsys tb_riscv_basic
+ghdl -a --std=08 --ieee=synopsys riscv_cpu.vhd tb_riscv_basic.vhd tb_bench_scalar.vhd
+# Validação completa das 21 instruções + traço de pipeline (com waveform opcional --vcd)
+ghdl -r --std=08 --ieee=synopsys tb_riscv_basic --vcd=wave_basic.vcd
+# Benchmark escalar de 16 elementos (119 ciclos, 85 instruções, CPI = 1,40)
+ghdl -r --std=08 --ieee=synopsys tb_bench_scalar
 ```
-Saída esperada: `PASS_BASIC: All 21 RV32I instructions, forwarding, load-use stall (stalls=1), branch/jump flush (flushes=5), reset, and load_enable pause VERIFIED!`.
+Saída esperada: `PASS_BASIC` e `BENCH_SCALAR_16: cycles=119 instrs=85 flushes=15 stalls=0 acc=256`. O arquivo `wave_basic.vcd` pode ser aberto no GTKWave para inspeção gráfica dos sinais.
