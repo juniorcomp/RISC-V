@@ -1,0 +1,165 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2cm,top=2.35cm,bottom=2.2cm,headheight=16pt]{geometry}
+\usepackage{graphicx,booktabs,tabularx,array,ragged2e,tikz,xcolor,microtype,fancyhdr,caption,hyperref,textcomp}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{pescblue}{HTML}{252548}
+\definecolor{pescorange}{HTML}{F47A38}
+\definecolor{softblue}{HTML}{EAF1F8}
+\hypersetup{colorlinks=true,linkcolor=pescblue,urlcolor=pescblue,citecolor=pescblue,
+pdfauthor={Jeson Wen Chen; João Junior; Paulo César Vaz},
+pdftitle={Somador vetorial},pdfsubject={EEL580 - Arquitetura de Computadores; Turma de 2026.2}}
+\setlength{\parindent}{1.1em}
+\setlength{\parskip}{5pt}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=2em
+\captionsetup{font=small,labelfont=bf}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small EEL580 - Arquitetura de Computadores}
+\rhead{\small Somador vetorial}
+\cfoot{\thepage}
+\begin{document}
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+{\Large Universidade Federal do Rio de Janeiro}\par
+\vspace{0.35cm}
+\includegraphics[height=3.6cm,keepaspectratio]{poli-logo.pdf}\par
+\vspace{0.35cm}
+{\large Escola Politécnica}\par
+\vspace{0.7cm}
+{\color{pescblue}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.35cm}
+{\Huge\bfseries Somador vetorial}\par
+\vspace{0.25cm}
+{\Large Somador/subtrator combinacional de 32 bits}\par
+\vspace{0.35cm}
+{\color{pescorange}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.65cm}
+EEL580 - Arquitetura de Computadores\par
+Professor: Diego Leonel Cadete Dutra\par
+\vspace{0.75cm}
+{\large\bfseries Integrantes}\par
+\vspace{0.15cm}
+Jeson Wen Chen\par
+João Junior\par
+Paulo César Vaz\par
+\vspace{0.4cm}
+{\large Turma de 2026.2}\par
+\vfill
+Rio de Janeiro, 15 de novembro de 2026
+\end{center}
+\end{titlepage}
+\setcounter{page}{2}
+
+\section*{\color{pescblue}Resumo}
+O projeto implementa um somador/subtrator combinacional com dois operandos de 32 bits e seleção de elementos inteiros de 4, 8, 16 ou 32 bits. Um mesmo conjunto de sinais de propagação e geração de carry atende aos quatro tamanhos. A seleção dos carries reinicia a cadeia nas fronteiras dos elementos, permitindo operações independentes. A revisão atual ajustou a referência do circuito ao fonte local e ampliou os vetores preparados. A evidência disponível inclui inspeção estática e 11 resultados históricos, sem nova simulação ou medição física.
+
+
+\section*{\color{pescblue}1. Objetivo e interface}
+A atividade AVX solicita um único circuito de soma e subtração vetorial orientado a baixa latência, implementado em VHDL/Verilog e conectado ao Digital. A referência a AVX motiva o processamento de vários elementos; este módulo não implementa a ISA x86 nem operações de ponto flutuante.
+
+
+{\small\renewcommand{\arraystretch}{1.18}
+\noindent\begin{tabularx}{\textwidth}{@{}L{3.1cm}L{3cm}Y@{}}
+\toprule
+\textbf{Sinal} & \textbf{Largura} & \textbf{Função} \\
+\midrule
+A\_i, B\_i & 32 bits cada & Operandos de entrada \\
+mode\_i & 1 bit & 0: soma; 1: subtração \\
+vecSize\_i & 2 bits & Seleciona a largura dos elementos \\
+S\_o & 32 bits & Resultado empacotado \\
+\bottomrule
+\end{tabularx}}
+
+
+{\small\renewcommand{\arraystretch}{1.18}
+\noindent\begin{tabularx}{\textwidth}{@{}YYY@{}}
+\toprule
+\textbf{vecSize\_i} & \textbf{Bits por elemento} & \textbf{Elementos em 32 bits} \\
+\midrule
+00 & 4 & 8 \\
+01 & 8 & 4 \\
+10 & 16 & 2 \\
+11 & 32 & 1 \\
+\bottomrule
+\end{tabularx}}
+
+O elemento de índice zero ocupa os bits menos significativos. Cada resultado é truncado à largura selecionada: overflow e empréstimo não se propagam ao elemento vizinho. Não há saturação, clock, reset ou registradores internos no módulo combinacional.
+
+
+\clearpage
+
+\section*{\color{pescblue}2. Implementação e decisões}
+\begin{center}
+\begin{tikzpicture}[node distance=0.25cm,box/.style={draw=pescblue,fill=softblue,rounded corners,minimum height=1.15cm,text width=2.65cm,align=center,font=\small},>=Stealth]
+\node[box] (n0) {Preparação de B};
+\node[box,right=of n0] (n1) {Sinais P/G};
+\draw[->,thick] (n0) -- (n1);
+\node[box,right=of n1] (n2) {Carry por grupos};
+\draw[->,thick] (n1) -- (n2);
+\node[box,right=of n2] (n3) {XOR e resultado};
+\draw[->,thick] (n2) -- (n3);
+\end{tikzpicture}
+\end{center}
+O diagrama resume o caminho combinacional de vector\_adder\_subtractor.vhd. A seleção de largura atua no carry entre grupos; os dados não passam por quatro somadores completos selecionados na saída.
+
+
+\subsection*{2.1 Soma e subtração por elemento}
+B é invertido bit a bit quando mode\_i vale 1. O mesmo sinal entra como carry inicial de cada elemento, realizando subtração por complemento de dois. Para uma largura w, a operação equivale às expressões abaixo, calculadas separadamente em cada posição j.
+
+\begin{quote}\small\ttfamily S[j] = (A[j] + B[j]) mod 2\textasciicircum{}w, quando mode\_i = 0\end{quote}
+\begin{quote}\small\ttfamily S[j] = (A[j] - B[j]) mod 2\textasciicircum{}w, quando mode\_i = 1\end{quote}
+
+\subsection*{2.2 Organização do carry}
+O fonte calcula p\_bit com XOR e g\_bit com AND para os 32 bits. Oito grupos de quatro bits produzem sinais P/G de grupo. A lógica de lookahead calcula carries entre grupos, e cada grupo expande seus carries internos para o XOR final. Em 32 bits a cadeia completa é usada; em 16 bits ela reinicia no grupo 4; em 8 bits, nos grupos 2, 4 e 6; em 4 bits, em todos os grupos. O reinício usa mode\_i e impede que carry ou empréstimo de um elemento altere o seguinte.
+
+
+\subsection*{2.3 Latência e recursos: análise estrutural}
+O compartilhamento dos sinais de bit e dos oito grupos evita duplicar um caminho aritmético completo por tamanho. A organização de lookahead reduz dependências em comparação com uma descrição estritamente bit a bit de ripple carry. Contudo, o carry dos grupos superiores ainda depende do resultado do primeiro bloco de 16 bits. A topologia e o multiplexador de largura influenciam o caminho crítico, cuja duração depende da tecnologia e da síntese.
+
+Não foram medidos atraso em nanossegundos, área, LUTs ou frequência máxima. A descrição estrutural não equivale a uma contagem de portas sintetizadas. A lógica combinacional também não permite declarar uma latência de um ciclo sem definir registradores externos e período de clock.
+
+
+\clearpage
+
+\section*{\color{pescblue}3. Validação e resultados disponíveis}
+test\_cases.tv contém 35 vetores preparados: os 11 anteriores e 24 novos casos, seis por largura. Os novos casos incluem zero nos dois modos, máximo, overflow, empréstimo em todos os elementos e empréstimo apenas no elemento inferior. Eles não foram executados nesta revisão. O arquivo teste.csv contém 11 saídas históricas compatíveis com os casos anteriores, com origem no projeto recebido; não são novas medições do trio.
+
+
+{\small\renewcommand{\arraystretch}{1.18}
+\noindent\begin{tabularx}{\textwidth}{@{}L{3.3cm}L{7.4cm}Y@{}}
+\toprule
+\textbf{Largura/modo} & \textbf{Entradas A e B (hexadecimal)} & \textbf{Saída histórica} \\
+\midrule
+16 bits, soma & FFF00001 + 00200001 & 00100002 \\
+8 bits, soma & 10203040 + 01020304 & 11223344 \\
+4 bits, soma & 88888888 + 88888888 & 00000000 \\
+\bottomrule
+\end{tabularx}}
+
+
+{\small\renewcommand{\arraystretch}{1.18}
+\noindent\begin{tabularx}{\textwidth}{@{}L{4.2cm}Y@{}}
+\toprule
+\textbf{Verificação} & \textbf{Evidência e situação} \\
+\midrule
+Interface e carry & Inspeção do fonte: estrutura descrita nas seções anteriores. \\
+Circuito Digital & XML analisado e CodeFile local encontrado; integração não executada. \\
+Novos 24 vetores & Resultados esperados definidos; não executados nesta revisão. \\
+Tempo e recursos & Sem síntese ou medição física nesta revisão. \\
+\bottomrule
+\end{tabularx}}
+
+
+\section*{\color{pescblue}4. Limitações e conclusão}
+A implementação compartilha lógica entre larguras e explicita o isolamento dos elementos. Os casos históricos e a leitura do fonte são evidências limitadas, sem prova de correção para todas as entradas. Permanecem pendentes a simulação dos 35 vetores e a confirmação dos caminhos relativos no Digital. A avaliação de latência e recursos apresentada é estrutural, sem valores físicos inventados.
+
+\end{document}
