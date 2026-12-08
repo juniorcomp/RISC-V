@@ -5,3 +5,6 @@
 *.ghw
 *.vcd
 **/Relatorio/LaTeX/build/
+AP_AVX.md
+Projeto_CPU_p1.md
+Projeto_CPU_p2.md
