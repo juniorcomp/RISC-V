@@ -1,0 +1,105 @@
+# Definição das entradas (A_i, B_i, mode_i, vecSize_i) e da saída (S_o)
+# mode_i: 0=SOMA, 1=SUBTRAÇÃO
+# vecSize_i: 00=4bits, 01=8bits, 10=16bits, 11=32bits
+
+A_i          B_i          mode_i vecSize_i S_o
+
+# =================================================================
+# Testes para modo 32 bits (vecSize_i = "11")
+# =================================================================
+# Teste 1: Soma simples
+0x00000001   0x00000002   0      11        0x00000003
+# Teste 2: Subtração simples
+0x00000005   0x00000002   1      11        0x00000003
+# Teste 3: Soma com números maiores
+0x10002000   0x00030004   0      11        0x10032004
+
+# =================================================================
+# Testes para modo 16 bits (vecSize_i = "10")
+# Opera em dois vetores de 16 bits: [A_i(31-16), A_i(15-0)]
+# =================================================================
+# Teste 4: Soma vetorial de 16 bits. [0x0001, 0x0002] + [0x0003, 0x0004] -> [0x0004, 0x0006]
+0x00010002   0x00030004   0      10        0x00040006
+# Teste 5: Subtração vetorial de 16 bits. [0x000A, 0x000F] - [0x0002, 0x0005] -> [0x0008, 0x000A]
+0x000A000F   0x00020005   1      10        0x0008000A
+# Teste 6: Soma com overflow em um dos elementos (o carry é descartado dentro do elemento)
+# [0xFFF0, 0x0001] + [0x0020, 0x0001] -> [0x0010, 0x0002]
+0xFFF00001   0x00200001   0      10        0x00100002
+
+# =================================================================
+# Testes para modo 8 bits (vecSize_i = "01")
+# Opera em quatro vetores de 8 bits: [A_i(31-24), A_i(23-16), A_i(15-8), A_i(7-0)]
+# =================================================================
+# Teste 7: Soma vetorial de 8 bits. [0x10,0x20,0x30,0x40] + [0x01,0x02,0x03,0x04] -> [0x11,0x22,0x33,0x44]
+0x10203040   0x01020304   0      01        0x11223344
+# Teste 8: Subtração vetorial de 8 bits. [0xFF,0xCC,0xBB,0xAA] - [0x0F,0x0C,0x0B,0x0A] -> [0xF0,0xC0,0xB0,0xA0]
+0xFFCCBBAA   0x0F0C0B0A   1      01        0xF0C0B0A0
+
+# =================================================================
+# Testes para modo 4 bits (vecSize_i = "00")
+# Opera em oito vetores de 4 bits (nibbles)
+# =================================================================
+# Teste 9: Soma vetorial de 4 bits. [1,2,3,4,5,6,7,8] + [8,7,6,5,4,3,2,1] -> [9,9,9,9,9,9,9,9]
+0x12345678   0x87654321   0      00        0x99999999
+# Teste 10: Subtração vetorial de 4 bits. [F,E,D,C,B,A,9,8] - [1,1,1,1,1,1,1,1] -> [E,D,C,B,A,9,8,7]
+0xFEDCBA98   0x11111111   1      00        0xEDCBA987
+# Teste 11: Soma com overflow em todos os nibbles. [8,8,8,8,8,8,8,8] + [8,8,8,8,8,8,8,8] -> [0,0,0,0,0,0,0,0]
+# O resultado esperado é 0x00000000 porque 8+8=16 (0x10), e em 4 bits, isso resulta em 0 com um carry que é descartado.
+0x88888888   0x88888888   0      00        0x00000000
+# Casos adicionais preparados em 15/11/2026; nao executados nesta revisao.
+
+# Elementos de 4 bits
+# zero soma
+0x00000000   0x00000000   0      00        0x00000000
+# zero subtracao
+0x00000000   0x00000000   1      00        0x00000000
+# maximo
+0xFFFFFFFF   0x00000000   0      00        0xFFFFFFFF
+# overflow em todos os elementos
+0xFFFFFFFF   0x11111111   0      00        0x00000000
+# emprestimo em todos os elementos
+0x00000000   0x11111111   1      00        0xFFFFFFFF
+# emprestimo apenas no elemento inferior
+0x00000000   0x00000001   1      00        0x0000000F
+
+# Elementos de 8 bits
+# zero soma
+0x00000000   0x00000000   0      01        0x00000000
+# zero subtracao
+0x00000000   0x00000000   1      01        0x00000000
+# maximo
+0xFFFFFFFF   0x00000000   0      01        0xFFFFFFFF
+# overflow em todos os elementos
+0xFFFFFFFF   0x01010101   0      01        0x00000000
+# emprestimo em todos os elementos
+0x00000000   0x01010101   1      01        0xFFFFFFFF
+# emprestimo apenas no elemento inferior
+0x00000000   0x00000001   1      01        0x000000FF
+
+# Elementos de 16 bits
+# zero soma
+0x00000000   0x00000000   0      10        0x00000000
+# zero subtracao
+0x00000000   0x00000000   1      10        0x00000000
+# maximo
+0xFFFFFFFF   0x00000000   0      10        0xFFFFFFFF
+# overflow em todos os elementos
+0xFFFFFFFF   0x00010001   0      10        0x00000000
+# emprestimo em todos os elementos
+0x00000000   0x00010001   1      10        0xFFFFFFFF
+# emprestimo apenas no elemento inferior
+0x00000000   0x00000001   1      10        0x0000FFFF
+
+# Elementos de 32 bits
+# zero soma
+0x00000000   0x00000000   0      11        0x00000000
+# zero subtracao
+0x00000000   0x00000000   1      11        0x00000000
+# maximo
+0xFFFFFFFF   0x00000000   0      11        0xFFFFFFFF
+# overflow em todos os elementos
+0xFFFFFFFF   0x00000001   0      11        0x00000000
+# emprestimo em todos os elementos
+0x00000000   0x00000001   1      11        0xFFFFFFFF
+# emprestimo apenas no elemento inferior
+0x00000000   0x00000001   1      11        0xFFFFFFFF
