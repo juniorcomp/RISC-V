@@ -1,0 +1,205 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2cm,top=2.35cm,bottom=2.2cm,headheight=16pt]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,ragged2e,tikz,xcolor,microtype,fancyhdr,caption,hyperref,textcomp,float}
+\usetikzlibrary{arrows.meta,positioning}
+
+\definecolor{pescblue}{HTML}{252548}
+\definecolor{pescmid}{HTML}{3B6998}
+\definecolor{pescorange}{HTML}{F47A38}
+\definecolor{pescteal}{HTML}{2A9D8F}
+\definecolor{softblue}{HTML}{EAF1F8}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=pescblue,
+  urlcolor=pescblue,
+  citecolor=pescblue,
+  pdfauthor={Jeson Wen Chen (DRE 123051893); João Batista Alves Brasil Junior (DRE 121091172); Paulo Cesar Vaz de Barros (DRE 123105464)},
+  pdftitle={Somador/Subtrator Vetorial Combinacional de 32 Bits (Atividade Prática AVX)},
+  pdfsubject={EEL580 - Arquitetura de Computadores; Turma de 2026.2}
+}
+
+\setlength{\parindent}{1.1em}
+\setlength{\parskip}{5pt}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=2em
+\captionsetup{font=small,labelfont=bf}
+
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\Centering\arraybackslash}p{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small EEL580 - Arquitetura de Computadores}
+\rhead{\small Atividade Prática AVX --- Somador/Subtrator Vetorial}
+\cfoot{\thepage}
+
+\begin{document}
+
+% ==================== CAPA ====================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+{\Large Universidade Federal do Rio de Janeiro}\par
+\vspace{0.35cm}
+\includegraphics[height=3.6cm,keepaspectratio]{poli-logo.pdf}\par
+\vspace{0.35cm}
+{\large Escola Politécnica}\par
+\vspace{0.7cm}
+{\color{pescblue}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.35cm}
+{\Huge\bfseries Atividade Prática AVX}\par
+\vspace{0.25cm}
+{\Large Somador/Subtrator Vetorial Combinacional de 32~Bits com Carry-Lookahead Hierárquico}\par
+\vspace{0.35cm}
+{\color{pescorange}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.65cm}
+EEL580 - Arquitetura de Computadores\par
+Professor: Diego Leonel Cadete Dutra\par
+\vspace{0.75cm}
+{\large\bfseries Integrantes}\par
+\vspace{0.15cm}
+Jeson Wen Chen --- DRE: 123051893\par
+João Batista Alves Brasil Junior --- DRE: 121091172\par
+Paulo Cesar Vaz de Barros --- DRE: 123105464\par
+\vspace{0.4cm}
+{\large Turma de 2026.2}\par
+\vfill
+Rio de Janeiro, 8 de dezembro de 2026
+\end{center}
+\end{titlepage}
+\setcounter{page}{2}
+
+% ==================== RESUMO ====================
+\section*{\color{pescblue}Resumo}
+Este relatório descreve o projeto, a implementação em VHDL combinacional e a verificação de um somador/subtrator vetorial único de 32~bits capaz de operar simultaneamente sobre elementos inteiros de 4, 8, 16 ou 32~bits, conforme especificado na Atividade Prática AVX da disciplina EEL580. Visando baixa latência no caminho crítico e economia de recursos lógicos (sem uso de blocos combinacionais de ALU do simulador Digital nem propagação sequencial \emph{ripple-carry}), adotou-se uma arquitetura \emph{Carry-Lookahead} (CLA) hierárquica em dois níveis inspirada nos circuitos integrados \emph{bit-sliced} 74S181 e 74S182~\cite{ti_74s182}. A quebra ou propagação de \emph{carry} nas fronteiras entre elementos e a injeção do complemento de dois na subtração (\texttt{mode\_i = '1'}) são controladas por apenas três sinais booleanos derivados de \texttt{vecSize\_i}. O circuito foi integrado ao simulador Digital~\cite{digital_sim} (\texttt{Circuito.dig}) com os cinco pinos exigidos e um bloco \texttt{Testcase} contendo 41 vetores de borda validados por modelo dourado bit a bit em Python (41 casos curados e 10.000 casos aleatórios).
+
+% ==================== SEÇÃO 1 ====================
+\section*{\color{pescblue}1. Requisitos, Interface e Premissas de Projeto}
+O módulo combinacional único recebe dois operandos de 32~bits (\texttt{A\_i}, \texttt{B\_i}), um sinal de operação (\texttt{mode\_i}) e um seletor de granularidade vetorial (\texttt{vecSize\_i}), produzindo a saída \texttt{S\_o} de 32~bits. A Tabela~\ref{tab:vecsize} resume o particionamento vetorial suportado pelo mesmo hardware.
+
+\begin{table}[H]
+\centering
+\caption{Modos de operação vetorial controlados por \texttt{vecSize\_i}.}
+\label{tab:vecsize}
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}C{2.4cm}C{2.6cm}C{2.6cm}Y@{}}
+\toprule
+\textbf{\texttt{vecSize\_i}} & \textbf{Largura (bits)} & \textbf{Nº de elementos} & \textbf{Fronteiras com quebra de \emph{carry}} \\
+\midrule
+\texttt{"00"} & 4 & 8 & Todo limite de 4~bits (nibbles 0..7 independentes) \\
+\texttt{"01"} & 8 & 4 & Fronteiras de byte (bits 7/8, 15/16, 23/24) \\
+\texttt{"10"} & 16 & 2 & Fronteira central de meia-palavra (bit 15/16) \\
+\texttt{"11"} & 32 & 1 & Nenhuma (propagação contínua nos 32~bits) \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+Para atender simultaneamente à exigência de \textbf{observabilidade} e à restrição de \textbf{pinagem estrita} do circuito de \emph{testvectors}, o projeto separa a arquitetura em dois níveis de encapsulamento:
+\begin{itemize}
+  \item \textbf{\texttt{avx\_adder\_core.vhd}:} núcleo completo de 32~bits que exporta, além de \texttt{S\_o}, os sinais internos de depuração \texttt{nibble\_cin\_o}, \texttt{nibble\_cout\_o}, \texttt{p\_group\_o}, \texttt{g\_group\_o} e \texttt{prop\_ctrl\_o}.
+  \item \textbf{\texttt{avx\_adder\_subtractor.vhd}:} entidade \emph{top-level} utilizada em \texttt{Circuito.dig}, expondo estritamente \texttt{A\_i}, \texttt{B\_i}, \texttt{mode\_i}, \texttt{vecSize\_i} e \texttt{S\_o}.
+\end{itemize}
+
+\clearpage
+
+% ==================== SEÇÃO 2 ====================
+\section*{\color{pescblue}2. Arquitetura Carry-Lookahead Hierárquica e Controle de Fronteiras}
+Em um somador \emph{ripple-carry} de 32~bits, o atraso cresce linearmente ($O(N)$) com o número de bits. Para reduzir a latência para $O(\log N)$ sem duplicar somadores separados para cada tamanho de vetor, o circuito particiona os 32~bits em oito fatias de 4~bits (\texttt{cla\_4bit.vhd}), coordenadas por duas unidades de \emph{lookahead} de 16~bits (\texttt{cla\_lookahead\_unit.vhd}).
+
+\subsection*{2.1 Fatias CLA de 4 Bits (\texttt{cla\_4bit.vhd})}
+Para cada bit $j \in \{0,1,2,3\}$ de uma fatia, definem-se os sinais de propagação ($p_j = a_j \oplus b_{\text{eff},j}$) e geração ($g_j = a_j \cdot b_{\text{eff},j}$). Os \emph{carries} internos $c_1, c_2, c_3$ são calculados em paralelo em dois níveis lógicos a partir de $c_{\text{in}}$, assim como os sinais de grupo:
+\[
+P_{\text{grp}} = p_3 p_2 p_1 p_0, \qquad
+G_{\text{grp}} = g_3 + p_3 g_2 + p_3 p_2 g_1 + p_3 p_2 p_1 g_0, \qquad
+c_{\text{out}} = G_{\text{grp}} + P_{\text{grp}} c_{\text{in}}.
+\]
+
+\subsection*{2.2 Controle Vetorial de Fronteiras e Subtração por Elemento}
+A subtração $A - B$ em complemento de dois exige $A + \overline{B} + 1$ \textbf{em cada elemento independente}. Portanto, todos os 32~bits de \texttt{B\_i} são invertidos condicionalmente via $b_{\text{eff},i} = B_i \oplus \texttt{mode\_i}$, e o bit de \emph{carry-in} injetado no nibble menos significativo de cada elemento recebe \texttt{mode\_i} (isto é, $0$ na soma e $1$ na subtração).
+
+O controle entre fronteiras reduz-se a três portas lógicas simples:
+\[
+\texttt{prop\_4} = \texttt{vecSize\_i}(1) \lor \texttt{vecSize\_i}(0), \quad
+\texttt{prop\_8} = \texttt{vecSize\_i}(1), \quad
+\texttt{prop\_16} = \texttt{vecSize\_i}(1) \land \texttt{vecSize\_i}(0).
+\]
+Quando o sinal de propagação da fronteira vale \texttt{'0'}, a unidade CLA bloqueia o \emph{carry} vindo do grupo anterior e injeta \texttt{mode\_i} diretamente no \texttt{cin} da fatia seguinte, garantindo isolamento completo mesmo em \emph{overflow} ou \emph{borrow}. A Figura~\ref{fig:cla_arch} ilustra essa organização.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw=pescblue, thick, rounded corners=3pt, fill=softblue, align=center, minimum height=1.1cm},
+  cla/.style={draw=pescorange, thick, rounded corners=3pt, fill=orange!10, align=center, minimum height=1.0cm},
+  arr/.style={-{Stealth[length=2mm]}, thick, pescblue}
+]
+\node[box, minimum width=6.0cm] (low4) {4 $\times$ \texttt{cla\_4bit} (Nibbles 0..3 / Bits 15..0)};
+\node[box, minimum width=6.0cm, right=1.0cm of low4] (high4) {4 $\times$ \texttt{cla\_4bit} (Nibbles 4..7 / Bits 31..16)};
+
+\node[cla, minimum width=5.6cm, below=0.9cm of low4] (lu_low) {\texttt{cla\_lookahead\_unit} Low\\(\texttt{prop\_4}, \texttt{prop\_8}, \texttt{cin=mode\_i})};
+\node[cla, minimum width=5.6cm, below=0.9cm of high4] (lu_high) {\texttt{cla\_lookahead\_unit} High\\(\texttt{prop\_4}, \texttt{prop\_8}, \texttt{cin=cin\_high})};
+
+\draw[arr] (low4.south) ++(-1.2,0) -- node[left] {$P_{0..3}, G_{0..3}$} ([xshift=-1.2cm]lu_low.north);
+\draw[arr] ([xshift=1.2cm]lu_low.north) -- node[right] {$c_{0..3}$} ([xshift=1.2cm]low4.south);
+
+\draw[arr] (high4.south) ++(-1.2,0) -- node[left] {$P_{4..7}, G_{4..7}$} ([xshift=-1.2cm]lu_high.north);
+\draw[arr] ([xshift=1.2cm]lu_high.north) -- node[right] {$c_{4..7}$} ([xshift=1.2cm]high4.south);
+
+\draw[arr, pescorange] (lu_low.east) -- node[above, align=center, text=black] {\scriptsize \texttt{cout\_low} se \texttt{prop\_16='1'}\\ \scriptsize senão \texttt{mode\_i}} (lu_high.west);
+\end{tikzpicture}
+\caption{Organização hierárquica em dois níveis do somador/subtrator vetorial de 32~bits.}
+\label{fig:cla_arch}
+\end{figure}
+
+% ==================== SEÇÃO 3 ====================
+\section*{\color{pescblue}3. Verificação, Testvectors e Circuito no Digital}
+Para garantir corretude exaustiva antes e depois da integração no Digital, foram construídos três artefatos complementares:
+\begin{enumerate}
+  \item \textbf{Modelo dourado em Python (\texttt{gen\_testvectors.py}):} implementa exatamente as equações booleanas de \texttt{cla\_4bit} e \texttt{cla\_lookahead\_unit} e as confronta com uma referência aritmética independente por elemento. A execução validou \textbf{41 casos de borda curados} e \textbf{10.000 vetores aleatórios} sem nenhuma divergência.
+  \item \textbf{Testbench VHDL autoverificável (\texttt{tb\_avx\_adder.vhd}):} instancia tanto \texttt{avx\_adder\_subtractor} quanto \texttt{avx\_adder\_core}, verificando \texttt{S\_o} e os sinais internos \texttt{nibble\_cin\_o}/\texttt{nibble\_cout\_o} para confirmar o não vazamento de \emph{carry} e \emph{borrow} em 4, 8, 16 e 32~bits.
+  \item \textbf{Circuito Digital (\texttt{Circuito.dig}):} encapsula \texttt{avx\_adder\_subtractor.vhd} via \texttt{ExternalFile} (GHDL) com exatamente as entradas \texttt{A\_i}, \texttt{B\_i}, \texttt{mode\_i}, \texttt{vecSize\_i}, a saída \texttt{S\_o} e o componente \texttt{Testcase} (\texttt{AVX\_Testvectors}) contendo os 41 vetores de borda.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Amostra dos casos de borda incluídos nos \emph{testvectors} para comprovar isolamento entre elementos.}
+\label{tab:edge_cases}
+{\footnotesize\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}L{3.5cm}C{2.1cm}C{2.1cm}C{1.1cm}C{1.3cm}C{2.1cm}Y@{}}
+\toprule
+\textbf{Cenário} & \textbf{\texttt{A\_i}} & \textbf{\texttt{B\_i}} & \textbf{\texttt{mode}} & \textbf{\texttt{vecSize}} & \textbf{\texttt{S\_o} esperado} & \textbf{Comportamento aferido} \\
+\midrule
+Overflow lane 0 (4b) & \texttt{0xFFFFFFFF} & \texttt{0x00000001} & \texttt{0} & \texttt{00} & \texttt{0xFFFFFFF0} & Carry bloqueado no bit 3$\to$4 \\
+Overflow lane 0 (8b) & \texttt{0xFFFFFFFF} & \texttt{0x00000001} & \texttt{0} & \texttt{01} & \texttt{0xFFFFFF00} & Carry bloqueado no bit 7$\to$8 \\
+Overflow lane 0 (16b) & \texttt{0xFFFFFFFF} & \texttt{0x00000001} & \texttt{0} & \texttt{10} & \texttt{0xFFFF0000} & Carry bloqueado no bit 15$\to$16 \\
+Overflow total (32b) & \texttt{0xFFFFFFFF} & \texttt{0x00000001} & \texttt{0} & \texttt{11} & \texttt{0x00000000} & Propagação completa nos 32~bits \\
+Borrow todas lanes (8b) & \texttt{0x00000000} & \texttt{0x11111111} & \texttt{1} & \texttt{01} & \texttt{0xEFEFEFEF} & Subtração $-0\text{x}11 = 0\text{x}EF$ por byte \\
+Borrow todas lanes (16b) & \texttt{0x00000000} & \texttt{0x11111111} & \texttt{1} & \texttt{10} & \texttt{0xEEEFEEEF} & Subtração $-0\text{x}1111 = 0\text{x}EEEF$ por meia-palavra \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+% ==================== SEÇÃO 4 ====================
+\section*{\color{pescblue}4. Conclusão}
+A solução implementada atende integralmente às especificações da Atividade Prática AVX: um único circuito combinacional em VHDL puro, baseado em \emph{Carry-Lookahead} hierárquico de dois níveis, suportando soma e subtração vetoriais de 4, 8, 16 e 32~bits com baixa latência, economia de área lógica, observabilidade interna no núcleo e compatibilidade direta com os \emph{testvectors} do simulador Digital.
+
+% ==================== REFERÊNCIAS ====================
+\begin{thebibliography}{9}
+\bibitem{ti_74s182}
+TEXAS INSTRUMENTS. \emph{SN54S182, SN74S182 Look-Ahead Carry Generators}. Data Sheet, 1988.
+
+\bibitem{patterson2021}
+PATTERSON, D. A.; HENNESSY, J. L. \emph{Computer Organization and Design RISC-V Edition: The Hardware Software Interface}. 2. ed. Cambridge, MA: Morgan Kaufmann (Elsevier), 2021.
+
+\bibitem{digital_sim}
+NEEMANN, H. \emph{Digital -- A digital logic designer and circuit simulator}. Disponível em: \url{https://github.com/hneemann/Digital}. Acesso em: dez. 2026.
+\end{thebibliography}
+
+\end{document}
