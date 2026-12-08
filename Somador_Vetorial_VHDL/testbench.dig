@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<circuit>
+  <version>1</version>
+  <attributes/>
+  <visualElements>
+    <visualElement>
+      <elementName>In</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>A_i</string>
+        </entry>
+        <entry>
+          <string>Bits</string>
+          <int>32</int>
+        </entry>
+      </elementAttributes>
+      <pos x="240" y="120"/>
+    </visualElement>
+    <visualElement>
+      <elementName>In</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>B_i</string>
+        </entry>
+        <entry>
+          <string>Bits</string>
+          <int>32</int>
+        </entry>
+      </elementAttributes>
+      <pos x="240" y="180"/>
+    </visualElement>
+    <visualElement>
+      <elementName>In</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>mode_i</string>
+        </entry>
+      </elementAttributes>
+      <pos x="240" y="240"/>
+    </visualElement>
+    <visualElement>
+      <elementName>In</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>vecSize_i</string>
+        </entry>
+        <entry>
+          <string>Bits</string>
+          <int>2</int>
+        </entry>
+      </elementAttributes>
+      <pos x="240" y="300"/>
+    </visualElement>
+    <visualElement>
+      <elementName>Out</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>S_o</string>
+        </entry>
+        <entry>
+          <string>Bits</string>
+          <int>32</int>
+        </entry>
+      </elementAttributes>
+      <pos x="620" y="220"/>
+    </visualElement>
+    <visualElement>
+      <elementName>ExternalFile</elementName>
+      <elementAttributes>
+        <entry>
+          <string>applicationType</string>
+          <appType>GHDL</appType>
+        </entry>
+        <entry>
+          <string>Label</string>
+          <string>vector_adder_subtractor</string>
+        </entry>
+        <entry>
+          <string>externalInputs</string>
+          <string>A_i:32,B_i:32,mode_i,vecSize_i:2</string>
+        </entry>
+        <entry>
+          <string>externalOutputs</string>
+          <string>S_o:32</string>
+        </entry>
+        <entry>
+          <string>CodeFile</string>
+          <file>vector_adder_subtractor.vhd</file>
+        </entry>
+      </elementAttributes>
+      <pos x="400" y="180"/>
+    </visualElement>
+    <visualElement>
+      <elementName>Testcase</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>testes</string>
+        </entry>
+        <entry>
+          <string>Testdata</string>
+          <testData>
+            <dataString># Definição das entradas (A_i, B_i, mode_i, vecSize_i) e da saída (S_o)
+# mode_i: 0=SOMA, 1=SUBTRAÇÃO
+# vecSize_i: 00=4bits, 01=8bits, 10=16bits, 11=32bits
+
+A_i          B_i          mode_i vecSize_i S_o
+
+# =================================================================
+# Testes para modo 32 bits (vecSize_i = &quot;11&quot;)
+# =================================================================
+# Teste 1: Soma simples
+0x00000001   0x00000002   0      11        0x00000003
+# Teste 2: Subtração simples
+0x00000005   0x00000002   1      11        0x00000003
+# Teste 3: Soma com números maiores
+0x10002000   0x00030004   0      11        0x10032004
+
+# =================================================================
+# Testes para modo 16 bits (vecSize_i = &quot;10&quot;)
+# Opera em dois vetores de 16 bits: [A_i(31-16), A_i(15-0)]
+# =================================================================
+# Teste 4: Soma vetorial de 16 bits. [0x0001, 0x0002] + [0x0003, 0x0004] -&gt; [0x0004, 0x0006]
+0x00010002   0x00030004   0      10        0x00040006
+# Teste 5: Subtração vetorial de 16 bits. [0x000A, 0x000F] - [0x0002, 0x0005] -&gt; [0x0008, 0x000A]
+0x000A000F   0x00020005   1      10        0x0008000A
+# Teste 6: Soma com overflow em um dos elementos (o carry é descartado dentro do elemento)
+# [0xFFF0, 0x0001] + [0x0020, 0x0001] -&gt; [0x0010, 0x0002]
+0xFFF00001   0x00200001   0      10        0x00100002
+
+# =================================================================
+# Testes para modo 8 bits (vecSize_i = &quot;01&quot;)
+# Opera em quatro vetores de 8 bits: [A_i(31-24), A_i(23-16), A_i(15-8), A_i(7-0)]
+# =================================================================
+# Teste 7: Soma vetorial de 8 bits. [0x10,0x20,0x30,0x40] + [0x01,0x02,0x03,0x04] -&gt; [0x11,0x22,0x33,0x44]
+0x10203040   0x01020304   0      01        0x11223344
+# Teste 8: Subtração vetorial de 8 bits. [0xFF,0xCC,0xBB,0xAA] - [0x0F,0x0C,0x0B,0x0A] -&gt; [0xF0,0xC0,0xB0,0xA0]
+0xFFCCBBAA   0x0F0C0B0A   1      01        0xF0C0B0A0
+
+# =================================================================
+# Testes para modo 4 bits (vecSize_i = &quot;00&quot;)
+# Opera em oito vetores de 4 bits (nibbles)
+# =================================================================
+# Teste 9: Soma vetorial de 4 bits. [1,2,3,4,5,6,7,8] + [8,7,6,5,4,3,2,1] -&gt; [9,9,9,9,9,9,9,9]
+0x12345678   0x87654321   0      00        0x99999999
+# Teste 10: Subtração vetorial de 4 bits. [F,E,D,C,B,A,9,8] - [1,1,1,1,1,1,1,1] -&gt; [E,D,C,B,A,9,8,7]
+0xFEDCBA98   0x11111111   1      00        0xEDCBA987
+# Teste 11: Soma com overflow em todos os nibbles. [8,8,8,8,8,8,8,8] + [8,8,8,8,8,8,8,8] -&gt; [0,0,0,0,0,0,0,0]
+# O resultado esperado é 0x00000000 porque 8+8=16 (0x10), e em 4 bits, isso resulta em 0 com um carry que é descartado.
+0x88888888   0x88888888   0      00        0x00000000</dataString>
+          </testData>
+        </entry>
+      </elementAttributes>
+      <pos x="280" y="-100"/>
+    </visualElement>
+  </visualElements>
+  <wires>
+    <wire>
+      <p1 x="240" y="240"/>
+      <p2 x="400" y="240"/>
+    </wire>
+    <wire>
+      <p1 x="360" y="180"/>
+      <p2 x="400" y="180"/>
+    </wire>
+    <wire>
+      <p1 x="240" y="180"/>
+      <p2 x="340" y="180"/>
+    </wire>
+    <wire>
+      <p1 x="380" y="260"/>
+      <p2 x="400" y="260"/>
+    </wire>
+    <wire>
+      <p1 x="240" y="120"/>
+      <p2 x="360" y="120"/>
+    </wire>
+    <wire>
+      <p1 x="340" y="200"/>
+      <p2 x="400" y="200"/>
+    </wire>
+    <wire>
+      <p1 x="240" y="300"/>
+      <p2 x="380" y="300"/>
+    </wire>
+    <wire>
+      <p1 x="460" y="220"/>
+      <p2 x="620" y="220"/>
+    </wire>
+    <wire>
+      <p1 x="340" y="180"/>
+      <p2 x="340" y="200"/>
+    </wire>
+    <wire>
+      <p1 x="360" y="120"/>
+      <p2 x="360" y="180"/>
+    </wire>
+    <wire>
+      <p1 x="380" y="260"/>
+      <p2 x="380" y="300"/>
+    </wire>
+  </wires>
+  <measurementOrdering/>
+</circuit>
