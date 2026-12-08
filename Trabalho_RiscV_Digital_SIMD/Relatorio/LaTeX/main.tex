@@ -1,0 +1,256 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2cm,top=2.35cm,bottom=2.2cm,headheight=16pt]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,ragged2e,tikz,xcolor,microtype,fancyhdr,caption,hyperref,textcomp,float}
+\usetikzlibrary{arrows.meta,positioning}
+
+\definecolor{pescblue}{HTML}{252548}
+\definecolor{pescmid}{HTML}{3B6998}
+\definecolor{pescorange}{HTML}{F47A38}
+\definecolor{pescteal}{HTML}{2A9D8F}
+\definecolor{softblue}{HTML}{EAF1F8}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=pescblue,
+  urlcolor=pescblue,
+  citecolor=pescblue,
+  pdfauthor={Jeson Wen Chen (DRE 123051893); João Batista Alves Brasil Junior (DRE 121091172); Paulo Cesar Vaz de Barros (DRE 123105464)},
+  pdftitle={CPU RISC-V Vetorial -- Extensão SIMD de Quatro Elementos},
+  pdfsubject={EEL580 - Arquitetura de Computadores; Turma de 2026.2}
+}
+
+\setlength{\parindent}{1.1em}
+\setlength{\parskip}{5pt}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=2em
+\captionsetup{font=small,labelfont=bf}
+
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\Centering\arraybackslash}p{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small EEL580 - Arquitetura de Computadores}
+\rhead{\small CPU RISC-V Vetorial (SIMD)}
+\cfoot{\thepage}
+
+\begin{document}
+
+% ==================== CAPA ====================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+{\Large Universidade Federal do Rio de Janeiro}\par
+\vspace{0.35cm}
+\includegraphics[height=3.6cm,keepaspectratio]{poli-logo.pdf}\par
+\vspace{0.35cm}
+{\large Escola Politécnica}\par
+\vspace{0.7cm}
+{\color{pescblue}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.35cm}
+{\Huge\bfseries CPU RISC-V Vetorial}\par
+\vspace{0.25cm}
+{\Large Extensão SIMD de Quatro Elementos de 32 Bits em Pipeline de Cinco Estágios}\par
+\vspace{0.35cm}
+{\color{pescorange}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.65cm}
+EEL580 - Arquitetura de Computadores\par
+Professor: Diego Leonel Cadete Dutra\par
+\vspace{0.75cm}
+{\large\bfseries Integrantes}\par
+\vspace{0.15cm}
+Jeson Wen Chen --- DRE: 123051893\par
+João Batista Alves Brasil Junior --- DRE: 121091172\par
+Paulo Cesar Vaz de Barros --- DRE: 123105464\par
+\vspace{0.4cm}
+{\large Turma de 2026.2}\par
+\vfill
+Rio de Janeiro, 8 de dezembro de 2026
+\end{center}
+\end{titlepage}
+\setcounter{page}{2}
+
+% ==================== RESUMO ====================
+\section*{\color{pescblue}Resumo}
+Este relatório descreve a extensão vetorial SIMD (\emph{Single Instruction, Multiple Data}) da CPU RISC-V de 32~bits em pipeline de cinco estágios, projetada em VHDL modular para o simulador Digital~\cite{digital_sim}. Mantendo compatibilidade integral com as 21 instruções escalares RV32I, com as memórias separadas de instruções e dados, com o \texttt{reset} assíncrono e com a pausa de carga externa (\texttt{load\_enable\_i}), a arquitetura introduz um banco de 32 registradores vetoriais de 128~bits ($4 \times 32$~bits), quatro ALUs paralelas de 32~bits sem propagação de \emph{carry} entre elementos, registradores de pipeline vetoriais e unidade dedicada de \emph{forwarding} vetorial. As oito instruções solicitadas (\texttt{vadd}, \texttt{vaddi}, \texttt{vauipc}, \texttt{vsub}, \texttt{vsll}, \texttt{vslli}, \texttt{vsrl} e \texttt{vsrli}) são codificadas nos espaços de \emph{opcodes} reservados pela especificação RISC-V~\cite{riscv_isa} (\texttt{custom-0} e \texttt{custom-1}), preservando o formato de instrução de 32~bits e o paralelismo de subpalavra discutido em Patterson e Hennessy~\cite{patterson2021}. A simulação automatizada em GHDL~6.0.0~\cite{ghdl} (\texttt{tb\_riscv\_simd.vhd}) validou todas as oito operações vetoriais nas quatro \emph{lanes}, o \emph{forwarding} vetorial, a coexistência com instruções escalares RV32I e a preservação de estado durante pausa e \texttt{reset}.
+
+% ==================== SEÇÃO 1 ====================
+\section*{\color{pescblue}1. Requisitos, Organização SIMD e Premissas}
+A extensão amplia a CPU escalar (\texttt{riscv\_cpu\_vector.vhd}) para suportar oito operações vetoriais inteiras inspiradas em extensões SIMD de subpalavra (como AVX/SSE), mantendo o pipeline de cinco estágios e todas as premissas do projeto básico (VHDL puro sem ALU combinacional do Digital, memórias ROM/RAM distintas de 1 palavra/ciclo, \texttt{reset\_i} assíncrono e pausa \texttt{load\_enable\_i}).
+
+Cada registrador vetorial (\texttt{v0}--\texttt{v31}) armazena 128~bits particionados em quatro elementos (\emph{lanes}) independentes de 32~bits, conforme a Tabela~\ref{tab:lanes}. Diferentemente de \texttt{x0} no banco escalar, \texttt{v0} é gravável (prática comum em arquiteturas vetoriais, onde \texttt{v0} é frequentemente usado como registrador de dados ou máscara).
+
+\begin{table}[H]
+\centering
+\caption{Particionamento dos registradores vetoriais de 128~bits em quatro \emph{lanes} de 32~bits.}
+\label{tab:lanes}
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}C{2.4cm}C{3.4cm}Y@{}}
+\toprule
+\textbf{Lane (Elemento)} & \textbf{Fatia de bits} & \textbf{Semântica na VALU} \\
+\midrule
+0 & \texttt{31 downto 0} & Inteiro de 32~bits independente (sem \emph{carry} para a lane~1) \\
+1 & \texttt{63 downto 32} & Inteiro de 32~bits independente (sem \emph{carry} para a lane~2) \\
+2 & \texttt{95 downto 64} & Inteiro de 32~bits independente (sem \emph{carry} para a lane~3) \\
+3 & \texttt{127 downto 96} & Inteiro de 32~bits independente (truncamento em 32~bits) \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+Para operações com imediato (\texttt{vaddi}, \texttt{vslli}, \texttt{vsrli}), o imediato de 12~bits recebe extensão de sinal para 32~bits e é replicado (\emph{broadcast}) nas quatro \emph{lanes} por \texttt{expand\_imm\_to\_vector}. Para \texttt{vauipc}, o PC da instrução é replicado nas quatro \emph{lanes} e somado ao imediato superior deslocado de 12~bits. Nos deslocamentos lógicos (\texttt{vsll}, \texttt{vslli}, \texttt{vsrl}, \texttt{vsrli}), utilizam-se apenas os 5~bits menos significativos da quantidade de deslocamento em cada \emph{lane}, mantendo aderência à semântica RV32I.
+
+\clearpage
+
+% ==================== SEÇÃO 2 ====================
+\section*{\color{pescblue}2. Abordagem de Codificação das Instruções Vetoriais}
+Para manter aderência estrita à filosofia da ISA RISC-V~\cite{riscv_isa} --- palavras fixas de 32~bits, posicionamento invariante dos campos de registradores (\texttt{rd}, \texttt{rs1}, \texttt{rs2}) para simplificar a decodificação e zero colisão com a codificação RV32I existente ---, as oito instruções vetoriais foram alocadas nos espaços de \emph{opcode} oficialmente reservados para extensões customizadas:
+\begin{itemize}
+  \item \textbf{\texttt{custom-0} (\texttt{0001011} / \texttt{0x0B}):} abriga as 4 instruções formato~R (\texttt{vadd}, \texttt{vsub}, \texttt{vsll}, \texttt{vsrl}) e as 3 instruções formato~I (\texttt{vaddi}, \texttt{vslli}, \texttt{vsrli}), discriminadas por \texttt{funct3} e \texttt{funct7}.
+  \item \textbf{\texttt{custom-1} (\texttt{0101011} / \texttt{0x2B}):} abriga a instrução formato~U (\texttt{vauipc}), preservando os 20~bits de imediato superior em \texttt{31:12}.
+\end{itemize}
+
+A reutilização exata das posições dos campos (\texttt{opcode[6:0]}, \texttt{vd=rd[11:7]}, \texttt{funct3[14:12]}, \texttt{vs1=rs1[19:15]}, \texttt{vs2=rs2[24:20]}, \texttt{funct7[31:25]}) permite que o mesmo \texttt{instruction\_decoder.vhd} atenda ambos os caminhos (escalar e vetorial), reduzindo complexidade de hardware. A Tabela~\ref{tab:codificacao_simd} detalha a codificação completa conferida em \texttt{instruction\_decoder.vhd} e \texttt{control\_unit.vhd}.
+
+\begin{table}[H]
+\centering
+\caption{Codificação completa das oito instruções vetoriais (extensão local nos espaços \texttt{custom-0} e \texttt{custom-1}).}
+\label{tab:codificacao_simd}
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}L{2.3cm}C{1.4cm}C{2.1cm}C{1.6cm}C{2.2cm}Y@{}}
+\toprule
+\textbf{Instrução} & \textbf{Tipo} & \textbf{Opcode} & \textbf{funct3} & \textbf{funct7} & \textbf{Operação por lane $k \in \{0,1,2,3\}$} \\
+\midrule
+\texttt{vadd} & R & \texttt{0001011} & \texttt{000} & \texttt{0000000} & $vd[k] \leftarrow vs1[k] + vs2[k]$ \\
+\texttt{vsub} & R & \texttt{0001011} & \texttt{000} & \texttt{0100000} & $vd[k] \leftarrow vs1[k] - vs2[k]$ \\
+\texttt{vsll} & R & \texttt{0001011} & \texttt{001} & \texttt{0000000} & $vd[k] \leftarrow vs1[k] \ll (vs2[k]\ \&\ \texttt{0x1F})$ \\
+\texttt{vsrl} & R & \texttt{0001011} & \texttt{101} & \texttt{0000000} & $vd[k] \leftarrow vs1[k] \gg_L (vs2[k]\ \&\ \texttt{0x1F})$ \\
+\texttt{vaddi} & I & \texttt{0001011} & \texttt{010} & --- (imm) & $vd[k] \leftarrow vs1[k] + \text{sext}(\text{imm}_{12})$ \\
+\texttt{vslli} & I & \texttt{0001011} & \texttt{011} & --- (shamt) & $vd[k] \leftarrow vs1[k] \ll \text{imm}[4{:}0]$ \\
+\texttt{vsrli} & I & \texttt{0001011} & \texttt{111} & --- (shamt) & $vd[k] \leftarrow vs1[k] \gg_L \text{imm}[4{:}0]$ \\
+\texttt{vauipc} & U & \texttt{0101011} & --- & --- (imm20) & $vd[k] \leftarrow \text{PC} + (\text{imm}_{20} \ll 12)$ \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\clearpage
+
+% ==================== SEÇÃO 3 ====================
+\section*{\color{pescblue}3. Datapath Duplo, Pipeline Vetorial e Depuração}
+
+A Figura~\ref{fig:pipeline_simd} ilustra a integração entre o estágio \texttt{IF} compartilhado, o pipeline escalar de 32~bits e o pipeline vetorial paralelo de 128~bits.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  stage/.style={draw=pescblue, fill=softblue, rounded corners=3pt, minimum height=1.15cm, text width=2.2cm, align=center, font=\scriptsize\bfseries},
+  vstage/.style={draw=pescteal, fill=pescteal!12, rounded corners=3pt, minimum height=1.15cm, text width=2.2cm, align=center, font=\scriptsize\bfseries},
+  ctrl/.style={draw=pescorange, fill=pescorange!14, rounded corners=2pt, minimum height=0.68cm, text width=3.1cm, align=center, font=\scriptsize},
+  >=Stealth
+]
+  % IF compartilhado
+  \node[stage, minimum height=2.9cm, text width=1.85cm] (if) {IF\\(Compart.)\\PC / ROM};
+
+  % Caminho Escalar (topo)
+  \node[stage, right=0.55cm of if.north east, anchor=north west] (sid) {ID Escalar\\RegFile 32$\times$32b};
+  \node[stage, right=0.45cm of sid] (sex) {EX Escalar\\ALU 32b / Branch};
+  \node[stage, right=0.45cm of sex] (smem) {MEM Escalar\\RAM (lw/sw)};
+  \node[stage, right=0.45cm of smem] (swb) {WB Escalar\\x0--x31};
+
+  % Caminho Vetorial (baixo)
+  \node[vstage, right=0.55cm of if.south east, anchor=south west] (vid) {ID Vetorial\\VRegFile 32$\times$128b};
+  \node[vstage, right=0.45cm of vid] (vex) {EX Vetorial\\4$\times$ALU 32b (SIMD)};
+  \node[vstage, right=0.45cm of vex] (vmem) {MEM Vetorial\\Propag. 128b};
+  \node[vstage, right=0.45cm of vmem] (vwb) {WB Vetorial\\v0--v31 (128b)};
+
+  % Conexoes IF
+  \draw[->, thick, pescblue] (if.east |- sid.west) -- (sid.west);
+  \draw[->, thick, pescteal] (if.east |- vid.west) -- (vid.west);
+
+  % Fluxos
+  \draw[->, thick, pescblue] (sid) -- (sex);
+  \draw[->, thick, pescblue] (sex) -- (smem);
+  \draw[->, thick, pescblue] (smem) -- (swb);
+  \draw[->, thick, pescteal] (vid) -- (vex);
+  \draw[->, thick, pescteal] (vex) -- (vmem);
+  \draw[->, thick, pescteal] (vmem) -- (vwb);
+
+  % Vector Forwarding Unit
+  \node[ctrl, below=0.65cm of vex] (vfwd) {\textbf{Vector Forwarding Unit}\\MEM/WB (128b) $\to$ EX};
+  \draw[->, dashed, pescorange, thick] (vmem.south) |- (vfwd.east);
+  \draw[->, dashed, pescorange, thick] (vwb.south) -- ++(0,-1.15) -| (vfwd.south);
+  \draw[->, pescorange, thick] (vfwd.north) -- (vex.south);
+\end{tikzpicture}
+\caption{Microarquitetura híbrida de cinco estágios em \texttt{riscv\_cpu\_vector.vhd}: estágio \texttt{IF} compartilhado alimentando o caminho escalar (32~bits) e o caminho vetorial SIMD (128~bits) com unidade de \emph{forwarding} dedicada.}
+\label{fig:pipeline_simd}
+\end{figure}
+
+\subsection*{3.1 Módulos Vetoriais, Forwarding e Preservação de Estado}
+\begin{itemize}
+  \item \textbf{\texttt{vector\_register\_file.vhd}:} banco de $32 \times 128$~bits com duas portas de leitura assíncrona, uma porta de escrita síncrona, \emph{bypass} interno WB$\to$ID (garantindo leitura atualizada no mesmo ciclo da escrita) e reset assíncrono.
+  \item \textbf{\texttt{vector\_alu.vhd}:} instancia quatro unidades paralelas de 32~bits (\texttt{ADD}, \texttt{SUB}, \texttt{SLL}, \texttt{SRL}) sem propagação de \emph{carry} entre elementos.
+  \item \textbf{\texttt{vector\_pipeline\_regs.vhd} e \texttt{vector\_forwarding\_unit.vhd}:} propagam operandos e resultados de 128~bits através de \texttt{ID/EX}, \texttt{EX/MEM} e \texttt{MEM/WB}, resolvendo dependências RAW consecutivas entre instruções vetoriais sem inserção de bolhas.
+  \item \textbf{Pausa (\texttt{load\_enable\_i}) nos dois bancos:} tanto o banco escalar quanto o vetorial condicionam sua escrita à pausa, preservando as operações pendentes em \texttt{MEM/WB} até a retomada:
+  \begin{quote}\small\ttfamily
+  regfile\_we  <= wb\_reg\_write  and (not load\_enable\_i);\\
+  vregfile\_we <= wb\_vreg\_write and (not load\_enable\_i);
+  \end{quote}
+\end{itemize}
+
+\subsection*{3.2 Aferição de Estados Internos e Organização do Repositório}
+Como o simulador Digital trabalha nativamente com barramentos de até 64~bits por pino, \texttt{riscv\_cpu\_vector.vhd} particiona os sinais de depuração vetoriais de 128~bits em oito portas dedicadas de 32~bits: \texttt{vreg\_debug\_lane0\_o} a \texttt{vreg\_debug\_lane3\_o} (selecionadas por \texttt{vreg\_sel\_i}) e \texttt{valu\_result\_lane0\_o} a \texttt{valu\_result\_lane3\_o}, mantendo integralmente todas as portas de depuração escalares.
+
+O projeto integra o submódulo \texttt{RISC-V} (\url{https://github.com/juniorcomp/RISC-V}) vinculado ao repositório principal da disciplina (\url{https://github.com/juniorcomp/arqcomp_26_2}), isolando as bibliotecas VHDL da CPU básica (\texttt{Trabalho\_RiscV\_Digital\_Basic}) e da CPU vetorial (\texttt{Trabalho\_RiscV\_Digital\_SIMD}).
+
+\clearpage
+
+% ==================== SEÇÃO 4 ====================
+\section*{\color{pescblue}4. Validação Funcional em GHDL}
+Todos os 15 módulos VHDL do diretório \texttt{Trabalho\_RiscV\_Digital\_SIMD} (incluindo o \emph{bypass} interno WB$\to$ID corrigido em \texttt{register\_file.vhd}) foram analisados com \textbf{GHDL~6.0.0} (\texttt{--std=08 --ieee=synopsys}) sem erros e validados pelo \emph{testbench} autoverificável \texttt{tb\_riscv\_simd.vhd}. A simulação exerceu as oito instruções vetoriais consecutivas (ativando \emph{forwarding} EX$\to$EX e MEM$\to$EX e escrita em \texttt{v0}), intercaladas com instruções escalares RV32I (incluindo \texttt{sw}, \texttt{lw} e \emph{stall} de \emph{load-use}) e pausa de 4 ciclos com \texttt{load\_enable\_i = '1'}. Todos os vetores de teste foram aprovados (\texttt{PASS\_SIMD} em 422~ns), conforme a Tabela~\ref{tab:sim_simd}.
+
+\begin{table}[H]
+\centering
+\caption{Resultados observados na simulação automatizada em GHDL~6.0.0 (\texttt{tb\_riscv\_simd.vhd}, conferência nas 4 \emph{lanes}).}
+\label{tab:sim_simd}
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}L{4.5cm}L{5.6cm}Y@{}}
+\toprule
+\textbf{Instrução / Cenário} & \textbf{Operação executada} & \textbf{Resultado observado (4 lanes)} \\
+\midrule
+\texttt{vaddi} + escrita em \texttt{v0} & \texttt{vaddi v0, v0, 1} & \texttt{v0 = [1, 1, 1, 1]} (OK) \\
+\texttt{vaddi} + \emph{forwarding} EX/MEM & \texttt{vaddi v1,v0,4; vaddi v2,v0,2} & \texttt{v1 = [5, 5, 5, 5]}, \texttt{v2 = [3, 3, 3, 3]} \\
+\texttt{vadd} e \texttt{vsub} & \texttt{vadd v3,v1,v2; vsub v4,v1,v2} & \texttt{v3 = [8, 8, 8, 8]}, \texttt{v4 = [2, 2, 2, 2]} \\
+\texttt{vslli} e \texttt{vsll} & \texttt{vslli v5,v1,2; vsll v6,v3,v4} & \texttt{v5 = [20, 20, 20, 20]}, \texttt{v6 = [32, 32, 32, 32]} \\
+\texttt{vsrli} e \texttt{vsrl} & \texttt{vsrli v7,v6,1; vsrl v8,v6,v2} & \texttt{v7 = [16, 16, 16, 16]}, \texttt{v8 = [4, 4, 4, 4]} \\
+\texttt{vauipc} & \texttt{vauipc v9, 1} (em \texttt{PC = 0x24}) & \texttt{v9 = [0x1024, 0x1024, 0x1024, 0x1024]} \\
+Coexistência escalar RV32I & \texttt{addi, add, sw, lw} + \emph{load-use} & \texttt{x3=17, x4=17, x5=27}, \texttt{stalls = 1} (OK) \\
+Pausa \texttt{load\_enable\_i = '1'} & Pausa por 4 ciclos + retomada & \texttt{PC} congelado; \texttt{v10 = [51, 51, 51, 51]} (OK) \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+% ==================== SEÇÃO 5 ====================
+\section*{\color{pescblue}5. Conclusão}
+A extensão vetorial SIMD de quatro elementos de 32~bits amplia de forma limpa e modular a CPU RISC-V básica de cinco estágios, quadruplicando a vazão de operações inteiras por instrução sem comprometer o pipeline escalar nem o formato fixo de 32~bits da ISA. A adoção dos espaços \texttt{custom-0}/\texttt{custom-1}, a separação das portas de depuração por \emph{lane} para o simulador Digital e a validação automatizada em GHDL~6.0.0 comprovam a corretude funcional das oito instruções vetoriais, do \emph{forwarding} de 128~bits, da coexistência escalar e da preservação de estado durante carga externa de memória.
+
+% ==================== REFERÊNCIAS ====================
+\begin{thebibliography}{9}
+\bibitem{patterson2021}
+PATTERSON, D. A.; HENNESSY, J. L. \emph{Computer Organization and Design RISC-V Edition: The Hardware Software Interface}. 2. ed. Cambridge, MA: Morgan Kaufmann (Elsevier), 2021. ISBN 978-0-12-820331-6.
+
+\bibitem{riscv_isa}
+WATERMAN, A.; ASANOVI\'C, K. (Eds.). \emph{The RISC-V Instruction Set Manual, Volume I: Unprivileged ISA}. RISC-V International, 2019.
+
+\bibitem{digital_sim}
+NEEMANN, H. \emph{Digital -- A digital logic designer and circuit simulator}. Disponível em: \url{https://github.com/hneemann/Digital}. Acesso em: dez. 2026.
+
+\bibitem{ghdl}
+GINGOLD, T. et al. \emph{GHDL -- Open-source simulator for VHDL (Version 6.0.0)}. Disponível em: \url{https://github.com/ghdl/ghdl}. Acesso em: dez. 2026.
+\end{thebibliography}
+
+\end{document}

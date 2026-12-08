@@ -1,0 +1,7 @@
+.vscode/
+*.cf
+*.o
+*.exe
+*.ghw
+*.vcd
+**/Relatorio/LaTeX/build/

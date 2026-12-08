@@ -1,0 +1,256 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2cm,top=2.35cm,bottom=2.2cm,headheight=16pt]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,ragged2e,tikz,xcolor,microtype,fancyhdr,caption,hyperref,textcomp,float}
+\usetikzlibrary{arrows.meta,positioning}
+
+\definecolor{pescblue}{HTML}{252548}
+\definecolor{pescmid}{HTML}{3B6998}
+\definecolor{pescorange}{HTML}{F47A38}
+\definecolor{pescteal}{HTML}{2A9D8F}
+\definecolor{softblue}{HTML}{EAF1F8}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=pescblue,
+  urlcolor=pescblue,
+  citecolor=pescblue,
+  pdfauthor={Jeson Wen Chen (DRE 123051893); João Batista Alves Brasil Junior (DRE 121091172); Paulo Cesar Vaz de Barros (DRE 123105464)},
+  pdftitle={CPU RISC-V Básica -- Pipeline de Cinco Estágios},
+  pdfsubject={EEL580 - Arquitetura de Computadores; Turma de 2026.2}
+}
+
+\setlength{\parindent}{1.1em}
+\setlength{\parskip}{5pt}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=2em
+\captionsetup{font=small,labelfont=bf}
+
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\Centering\arraybackslash}p{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small EEL580 - Arquitetura de Computadores}
+\rhead{\small CPU RISC-V Básica}
+\cfoot{\thepage}
+
+\begin{document}
+
+% ==================== CAPA ====================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+{\Large Universidade Federal do Rio de Janeiro}\par
+\vspace{0.35cm}
+\includegraphics[height=3.6cm,keepaspectratio]{poli-logo.pdf}\par
+\vspace{0.35cm}
+{\large Escola Politécnica}\par
+\vspace{0.7cm}
+{\color{pescblue}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.35cm}
+{\Huge\bfseries CPU RISC-V Básica}\par
+\vspace{0.25cm}
+{\Large Projeto, Microarquitetura e Validação de Pipeline RV32I de Cinco Estágios}\par
+\vspace{0.35cm}
+{\color{pescorange}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.65cm}
+EEL580 - Arquitetura de Computadores\par
+Professor: Diego Leonel Cadete Dutra\par
+\vspace{0.75cm}
+{\large\bfseries Integrantes}\par
+\vspace{0.15cm}
+Jeson Wen Chen --- DRE: 123051893\par
+João Batista Alves Brasil Junior --- DRE: 121091172\par
+Paulo Cesar Vaz de Barros --- DRE: 123105464\par
+\vspace{0.4cm}
+{\large Turma de 2026.2}\par
+\vfill
+Rio de Janeiro, 8 de dezembro de 2026
+\end{center}
+\end{titlepage}
+\setcounter{page}{2}
+
+% ==================== RESUMO ====================
+\section*{\color{pescblue}Resumo}
+Este relatório apresenta o projeto microarquitetural, a implementação em VHDL e a validação funcional de uma CPU RISC-V de 32~bits (subconjunto RV32I de inteiros, sem modo supervisor) estruturada em pipeline clássico de cinco estágios (\texttt{IF}, \texttt{ID}, \texttt{EX}, \texttt{MEM} e \texttt{WB}) para integração no simulador Digital~\cite{digital_sim}. Seguindo o modelo de caminho de dados com \emph{forwarding} e detecção de \emph{hazards} de Patterson e Hennessy~\cite{patterson2021}, o processador implementa todas as 21 instruções solicitadas, memórias separadas de instruções (ROM) e dados (RAM) com entrega de uma palavra por ciclo, sinal de \texttt{reset} assíncrono, pausa para carga externa de memória (\texttt{load\_enable\_i}) com preservação integral do estado interno e portas dedicadas para aferição de sinais em tempo de simulação. Toda a lógica aritmética, de controle e de \emph{hazards} foi descrita em VHDL sintetizável (sem uso de blocos combinacionais de ALU do Digital). A verificação automatizada em GHDL~6.0.0~\cite{ghdl} com o \emph{testbench} \texttt{tb\_riscv\_basic.vhd} confirmou a execução correta de todas as 21 instruções, do \emph{forwarding} EX/MEM$\to$EX, do \emph{bypass} interno WB$\to$ID no banco de registradores, do \emph{stall} de \emph{load-use}, do \emph{flush} em desvios/saltos e da retomada após pausa.
+
+% ==================== SEÇÃO 1 ====================
+\section*{\color{pescblue}1. Requisitos, Premissas e Subconjunto RV32I}
+O projeto atende integralmente às especificações da tarefa prática de projeto de processador:
+\begin{itemize}
+  \item \textbf{Pipeline de cinco estágios:} busca (\texttt{IF}), decodificação (\texttt{ID}), execução (\texttt{EX}), acesso à memória (\texttt{MEM}) e escrita de volta (\texttt{WB}), inspirado na referência clássica de Patterson e Hennessy (Figura~4.66 citada no enunciado / datapath completo com \emph{forwarding} e \emph{hazard detection} do Capítulo~4 da 2.\textordfeminine{} edição RISC-V~\cite{patterson2021}).
+  \item \textbf{VHDL puro sem ALU combinacional do Digital:} toda a unidade lógica e aritmética (\texttt{alu.vhd}), o comparador de desvios (\texttt{branch\_comparator.vhd}), o decodificador (\texttt{instruction\_decoder.vhd}), a unidade de controle (\texttt{control\_unit.vhd}), os registradores de pipeline (\texttt{pipeline\_regs.vhd}) e as unidades de \emph{forwarding}/\emph{hazards} são módulos VHDL independentes integrados em \texttt{riscv\_cpu.vhd}.
+  \item \textbf{Arquitetura Harvard (memórias distintas):} barramento de instruções (\texttt{imem\_addr\_o}, \texttt{imem\_data\_i}) conectado à ROM e barramento de dados (\texttt{dmem\_addr\_o}, \texttt{dmem\_wdata\_o}, \texttt{dmem\_rdata\_i}, \texttt{dmem\_we\_o}) conectado à RAM do Digital, entregando uma palavra de 32~bits por ciclo e suportando carga externa assíncrona no circuito.
+  \item \textbf{Reset assíncrono e preservação de estado na carga:} \texttt{reset\_i} ativo em nível alto zera PC, banco e registradores de pipeline com prioridade máxima; durante \texttt{load\_enable\_i = '1'}, a CPU congela PC, estágios de pipeline e escritas na RAM e no banco de registradores sem descartar operações pendentes.
+  \item \textbf{Observabilidade interna:} exposição de PC, instrução em \texttt{ID}, resultado da ALU em \texttt{EX}, leitura selecionável de qualquer registrador \texttt{x0}--\texttt{x31}, PCs de cada estágio e bandeiras de \emph{stall}/\emph{flush}.
+\end{itemize}
+
+A Tabela~\ref{tab:isa_basic} resume as 21 instruções RV32I~\cite{riscv_isa} suportadas pelo decodificador e pela unidade de controle.
+
+\begin{table}[H]
+\centering
+\caption{Subconjunto RV32I implementado na CPU RISC-V básica (21 instruções).}
+\label{tab:isa_basic}
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}L{4.2cm}L{3.0cm}Y@{}}
+\toprule
+\textbf{Categoria} & \textbf{Formatos} & \textbf{Instruções implementadas} \\
+\midrule
+Aritmética inteira & R, I, U & \texttt{add}, \texttt{addi}, \texttt{auipc}, \texttt{sub} \\
+Operações lógicas & R, I & \texttt{and}, \texttt{andi}, \texttt{or}, \texttt{ori}, \texttt{xor}, \texttt{xori} \\
+Deslocamento lógico & R, I & \texttt{sll}, \texttt{slli}, \texttt{srl}, \texttt{srli} \\
+Memória e imediato superior & I, S, U & \texttt{lw}, \texttt{lui}, \texttt{sw} \\
+Controle de fluxo & J, I, B & \texttt{jal}, \texttt{jalr}, \texttt{beq}, \texttt{bne} \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\clearpage
+
+% ==================== SEÇÃO 2 ====================
+\section*{\color{pescblue}2. Microarquitetura, Pipeline e Depuração}
+
+A Figura~\ref{fig:pipeline_basic} ilustra a organização dos cinco estágios, os registradores intermediários de pipeline, a separação entre ROM e RAM e os caminhos de controle de \emph{hazards} e \emph{forwarding}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  stage/.style={draw=pescblue, fill=softblue, rounded corners=3pt, minimum height=1.35cm, text width=2.05cm, align=center, font=\scriptsize\bfseries},
+  reg/.style={draw=pescorange, fill=pescorange!18, minimum height=1.65cm, minimum width=0.42cm, align=center, font=\tiny\bfseries},
+  ctrl/.style={draw=pescmid, fill=pescmid!14, rounded corners=2pt, minimum height=0.72cm, text width=2.8cm, align=center, font=\scriptsize},
+  mem/.style={draw=pescteal, fill=pescteal!12, rounded corners=2pt, minimum height=0.68cm, text width=2.05cm, align=center, font=\scriptsize\bfseries},
+  >=Stealth
+]
+  % Estagios e Registradores
+  \node[stage] (if) {IF\\PC / PC+4};
+  \node[reg, right=0.22cm of if] (ifid) {\rotatebox{90}{IF/ID}};
+  \node[stage, right=0.22cm of ifid] (id) {ID\\Decode / RegFile};
+  \node[reg, right=0.22cm of id] (idex) {\rotatebox{90}{ID/EX}};
+  \node[stage, right=0.22cm of idex] (ex) {EX\\ALU / Branch};
+  \node[reg, right=0.22cm of ex] (exmem) {\rotatebox{90}{EX/MEM}};
+  \node[stage, right=0.22cm of exmem] (mem) {MEM\\Acesso RAM};
+  \node[reg, right=0.22cm of mem] (memwb) {\rotatebox{90}{MEM/WB}};
+  \node[stage, right=0.22cm of memwb] (wb) {WB\\Write-Back};
+
+  % Fluxo principal
+  \draw[->, thick, pescblue] (if) -- (ifid);
+  \draw[->, thick, pescblue] (ifid) -- (id);
+  \draw[->, thick, pescblue] (id) -- (idex);
+  \draw[->, thick, pescblue] (idex) -- (ex);
+  \draw[->, thick, pescblue] (ex) -- (exmem);
+  \draw[->, thick, pescblue] (exmem) -- (mem);
+  \draw[->, thick, pescblue] (mem) -- (memwb);
+  \draw[->, thick, pescblue] (memwb) -- (wb);
+
+  % Memorias externas (Harvard)
+  \node[mem, above=0.65cm of if] (rom) {IMEM (ROM)\\1 palavra/ciclo};
+  \node[mem, above=0.65cm of mem] (ram) {DMEM (RAM)\\1 palavra/ciclo};
+  \draw[<->, thick, pescteal] (if) -- (rom);
+  \draw[<->, thick, pescteal] (mem) -- (ram);
+
+  % Unidades de Hazard e Forwarding
+  \node[ctrl, below=0.85cm of id] (haz) {\textbf{Hazard Unit}\\Stall (\texttt{lw}-use) / Flush};
+  \node[ctrl, below=0.85cm of ex] (fwd) {\textbf{Forwarding Unit}\\EX/MEM e MEM/WB $\to$ EX};
+
+  % Setas de controle / forwarding
+  \draw[->, dashed, pescorange, thick] (exmem.south) |- (fwd.east);
+  \draw[->, dashed, pescorange, thick] (memwb.south) -- ++(0,-1.55) -| (fwd.south);
+  \draw[->, pescorange, thick] (fwd.north) -- (ex.south);
+  \draw[->, pescmid, thick] (haz.west) -| (if.south);
+  \draw[->, pescmid, thick] (haz.north) -- (id.south);
+  \draw[->, pescmid, thick] (haz.east) -| (idex.south);
+
+  % Bypass WB -> ID
+  \draw[->, thick, pescteal, dotted] (wb.north) -- ++(0,1.25) -| node[above, pos=0.25, font=\tiny\bfseries, text=pescteal] {Write-Back + Bypass interno WB$\to$ID} (id.north);
+\end{tikzpicture}
+\caption{Diagrama microarquitetural da CPU RISC-V básica: pipeline de 5 estágios, memórias separadas ROM/RAM, unidades de \emph{forwarding}/\emph{hazards} e \emph{bypass} interno WB$\to$ID.}
+\label{fig:pipeline_basic}
+\end{figure}
+
+\subsection*{2.1 Detalhamento dos Estágios e Módulos VHDL}
+\begin{itemize}
+  \item \textbf{IF (\texttt{program\_counter.vhd}):} mantém o registrador \texttt{PC} (incrementado em $+4$ a cada ciclo), selecionando desvios/saltos vindos de \texttt{EX} quando tomados e congelando a atualização durante \emph{stall} ou \texttt{load\_enable\_i = '1'}.
+  \item \textbf{ID (\texttt{instruction\_decoder.vhd}, \texttt{control\_unit.vhd}, \texttt{register\_file.vhd}):} extrai \texttt{opcode}, \texttt{rd}, \texttt{rs1}, \texttt{rs2}, \texttt{funct3} e \texttt{funct7}, gera imediatos com extensão de sinal nos formatos I, S, B, U e J, e lê dois operandos no banco de 32 registradores de 32~bits (\texttt{x0} fixo em zero).
+  \item \textbf{EX (\texttt{alu.vhd}, \texttt{branch\_comparator.vhd}):} aplica os multiplexadores de \emph{forwarding}, executa operações aritméticas, lógicas e de deslocamento lógico (usando os 5 bits inferiores de \texttt{shamt}), calcula \texttt{LUI}/\texttt{AUIPC} e resolve a condição de \texttt{beq}/\texttt{bne} e o alvo de \texttt{jal}/\texttt{jalr} (limpando o bit~0 em \texttt{jalr}).
+  \item \textbf{MEM e WB (\texttt{pipeline\_regs.vhd}):} em \texttt{MEM}, apresenta endereço e dado de escrita à RAM (com \texttt{dmem\_we\_o} condicionado a \texttt{not load\_enable\_i}); em \texttt{WB}, seleciona entre resultado da ALU, dado lido da RAM ou \texttt{PC+4} (para \texttt{jal}/\texttt{jalr}) para gravar no banco.
+\end{itemize}
+
+\subsection*{2.2 Portas de Depuração e Aferição de Estados Internos}
+Atendendo ao critério de observabilidade dos módulos VHDL, \texttt{riscv\_cpu.vhd} exporta sinais internos dedicados para inspeção direta no Digital e em \emph{testbenches}: \texttt{pc\_debug\_o} (PC atual), \texttt{instr\_debug\_o} (instrução em \texttt{ID}), \texttt{alu\_result\_debug\_o} (saída da ALU em \texttt{EX}), \texttt{reg\_sel\_i}/\texttt{reg\_debug\_o} (leitura assíncrona de qualquer registrador \texttt{x0}--\texttt{x31}), \texttt{stage\_if\_pc\_o}, \texttt{stage\_id\_pc\_o}, \texttt{stage\_ex\_pc\_o} (rastreamento do avanço das instruções no pipeline), além de \texttt{hazard\_stall\_o} e \texttt{hazard\_flush\_o}.
+
+\clearpage
+
+% ==================== SEÇÃO 3 ====================
+\section*{\color{pescblue}3. Controle de Hazards, Bypass WB$\to$ID e Pausa}
+
+\subsection*{3.1 Forwarding, Load-Use Stall, Flush e Correção de Bypass WB$\to$ID}
+A CPU trata os três tipos clássicos de conflitos de pipeline~\cite{patterson2021}:
+\begin{enumerate}
+  \item \textbf{Dependência de dados RAW (\texttt{forwarding\_unit.vhd}):} compara \texttt{rs1}/\texttt{rs2} em \texttt{EX} com os destinos em \texttt{MEM} e \texttt{WB} (excluindo \texttt{x0}), priorizando o estágio \texttt{MEM} (dado mais recente) com seletores \texttt{01} (MEM) e \texttt{10} (WB).
+  \item \textbf{Bypass interno WB$\to$ID (\texttt{register\_file.vhd}):} durante a simulação automatizada em GHDL, identificou-se que uma instrução em \texttt{ID} lendo um registrador escrito simultaneamente em \texttt{WB} no mesmo ciclo de clock recebia o valor anterior antes da borda de subida. A adição de encaminhamento combinacional interno no banco de registradores (\texttt{rd\_data\_i when we\_i = '1' and rs\_addr\_i = rd\_addr\_i}, respeitando \texttt{x0 = 0}) eliminou completamente esse \emph{hazard} de distância~3.
+  \item \textbf{Hazard \emph{load-use} e controle (\texttt{hazard\_unit.vhd}):} quando um \texttt{lw} em \texttt{EX} escreve um registrador usado por \texttt{ID}, a unidade aciona \texttt{hazard\_stall\_o}, retém \texttt{PC} e \texttt{IF/ID} e injeta uma bolha (\texttt{NOP}) em \texttt{ID/EX}. Em desvios tomados (\texttt{beq}/\texttt{bne}) ou saltos (\texttt{jal}/\texttt{jalr}), \texttt{hazard\_flush\_o} descarta as instruções especulativas em \texttt{IF/ID} e \texttt{ID/EX}.
+\end{enumerate}
+
+\subsection*{3.2 Reset Assíncrono e Preservação de Estado (\texttt{load\_enable\_i})}
+O sinal \texttt{reset\_i} atua de forma assíncrona em nível alto com prioridade sobre a pausa. Quando \texttt{load\_enable\_i = '1'} (carga externa de ROM/RAM no circuito Digital), \texttt{PC} e todos os registradores de pipeline mantêm seu conteúdo atual, e as escritas na RAM e no banco de registradores ficam bloqueadas por:
+\begin{quote}\small\ttfamily
+regfile\_we <= wb\_reg\_write and (not load\_enable\_i);\\
+dmem\_we\_o  <= mem\_mem\_write and (not load\_enable\_i);
+\end{quote}
+Como \texttt{MEM/WB} conserva o dado, o destino e a intenção de escrita durante toda a pausa, ao liberar \texttt{load\_enable\_i = '0'} a escrita pendente conclui normalmente na primeira borda de retomada, sem perda de estado.
+
+\subsection*{3.3 Organização Modular do Repositório}
+Todo o projeto foi organizado no repositório principal da disciplina (\url{https://github.com/juniorcomp/arqcomp_26_2}) utilizando o submódulo dedicado \texttt{RISC-V} (\url{https://github.com/juniorcomp/RISC-V}), que agrupa separadamente o diretório \texttt{Trabalho\_RiscV\_Digital\_Basic} (esta CPU escalar) e \texttt{Trabalho\_RiscV\_Digital\_SIMD} (extensão vetorial), cada qual com seus fontes VHDL, circuito \texttt{Circuito.dig}, scripts de compilação GHDL, \emph{testbench} automatizado e relatório \LaTeX{}.
+
+\clearpage
+
+% ==================== SEÇÃO 4 ====================
+\section*{\color{pescblue}4. Validação Funcional em GHDL}
+Todos os 10 módulos VHDL foram analisados com \textbf{GHDL~6.0.0} (\texttt{--std=08 --ieee=synopsys}) sem erros e validados pelo \emph{testbench} autoverificável \texttt{tb\_riscv\_basic.vhd}, que modela a ROM de instruções e a RAM de dados (1 palavra/ciclo) e confere via portas de depuração todas as 21 instruções RV32I, os \emph{hazards} e os sinais de controle. A Tabela~\ref{tab:sim_basic} resume os cenários verificados com aprovação integral (\texttt{PASS\_BASIC} em 632~ns de simulação).
+
+\begin{table}[H]
+\centering
+\caption{Resultados observados na simulação automatizada em GHDL~6.0.0 (\texttt{tb\_riscv\_basic.vhd}).}
+\label{tab:sim_basic}
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}L{4.5cm}L{6.2cm}Y@{}}
+\toprule
+\textbf{Cenário verificado} & \textbf{Sequência / Condição testada} & \textbf{Resultado observado} \\
+\midrule
+Aritmética e \emph{forwarding} & \texttt{addi x1,10; addi x2,3; add x3,x1,x2; sub x4,x3,x2} & \texttt{x3 = 13}, \texttt{x4 = 10} (EX/MEM$\to$EX OK) \\
+Lógica e \emph{bypass} WB$\to$ID & \texttt{and, andi, or, ori, xor, xori} com leitura simultânea ao WB & \texttt{x5=8, x6=4, x7=11, x8=7, x9=9, x10=5} (OK) \\
+Deslocamentos e imediatos U & \texttt{sll, slli, srl, srli, lui, auipc} (em \texttt{PC = 0x3C}) & \texttt{x11=24, x12=40, x13=5, x14=20, x15=0x1000, x16=0x103C} \\
+Memória e \emph{load-use stall} & \texttt{sw x3,0(x0); lw x17,0(x0); add x18,x17,x2} & \texttt{RAM[0]=13}, \texttt{x17=13}, \texttt{x18=16}, \texttt{stalls = 1} \\
+Desvios e saltos (\emph{flush}) & \texttt{beq} (não tomado e tomado), \texttt{bne}, \texttt{jal}, \texttt{jalr} & Alvos e links (\texttt{x21=100, x24=112}) corretos; \texttt{x19,x20,x22,x25 = 0}; \texttt{flushes = 5} \\
+Imutabilidade de \texttt{x0} & \texttt{addi x0, x0, 42} & \texttt{x0 = 0} preservado \\
+Reset e pausa (\texttt{load\_enable}) & \texttt{load\_enable\_i = '1'} por 4 ciclos com WB pendente & \texttt{PC} congelado durante pausa; \texttt{x26 = 123} gravado na retomada \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+% ==================== SEÇÃO 5 ====================
+\section*{\color{pescblue}5. Conclusão}
+A CPU RISC-V básica de cinco estágios foi projetada integralmente em VHDL modular, seguindo a microarquitetura de referência da disciplina e atendendo a todos os requisitos de ISA (21 instruções RV32I), memórias separadas, observabilidade de estados internos, \texttt{reset} assíncrono e pausa para carga externa. A simulação exaustiva em GHDL~6.0.0 não apenas comprovou o funcionamento correto de cada instrução e mecanismo de controle, mas também permitiu detectar e corrigir o \emph{bypass} interno WB$\to$ID no banco de registradores, assegurando robustez para a extensão vetorial SIMD desenvolvida na etapa seguinte.
+
+% ==================== REFERÊNCIAS ====================
+\begin{thebibliography}{9}
+\bibitem{patterson2021}
+PATTERSON, D. A.; HENNESSY, J. L. \emph{Computer Organization and Design RISC-V Edition: The Hardware Software Interface}. 2. ed. Cambridge, MA: Morgan Kaufmann (Elsevier), 2021. ISBN 978-0-12-820331-6.
+
+\bibitem{riscv_isa}
+WATERMAN, A.; ASANOVI\'C, K. (Eds.). \emph{The RISC-V Instruction Set Manual, Volume I: Unprivileged ISA}. RISC-V International, 2019.
+
+\bibitem{digital_sim}
+NEEMANN, H. \emph{Digital -- A digital logic designer and circuit simulator}. Disponível em: \url{https://github.com/hneemann/Digital}. Acesso em: dez. 2026.
+
+\bibitem{ghdl}
+GINGOLD, T. et al. \emph{GHDL -- Open-source simulator for VHDL (Version 6.0.0)}. Disponível em: \url{https://github.com/ghdl/ghdl}. Acesso em: dez. 2026.
+\end{thebibliography}
+
+\end{document}
