@@ -1,25 +1,15 @@
-# Relatório - Somador_Vetorial_VHDL
+# Relatório — Somador Vetorial VHDL (Atividade Prática AVX)
 
-- PDF compilado: [Somador Vetorial.pdf](Somador%20Vetorial.pdf).
-- Fonte editável: [LaTeX/main.tex](LaTeX/main.tex).
-- Recurso necessário: `LaTeX/poli-logo.pdf`, com caminho relativo no fonte.
+- **PDF final:** [Somador Vetorial.pdf](Somador%20Vetorial.pdf)
+- **Fonte LaTeX:** [LaTeX/main.tex](LaTeX/main.tex)
+- **Recursos necessários:** `LaTeX/poli-logo.pdf` (o diagrama da arquitetura CLA é vetorial gerado diretamente via TikZ no `main.tex`).
 
-As referências bibliográficas foram removidas para inclusão manual posterior.
-Edite `LaTeX/main.tex` diretamente. Esta cópia é independente dos arquivos
-centrais em `Documentos/Relatorios2026_2/`; não há sincronização automática.
-
-## Compilação
-
-Com uma distribuição LaTeX e os pacotes usados no fonte, execute nesta pasta:
+## Compilação (`pdflatex`)
 
 ```powershell
 Set-Location LaTeX
 New-Item -ItemType Directory -Force build
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.tex
 pdflatex -interaction=nonstopmode -halt-on-error -output-directory=build main.tex
-Copy-Item -LiteralPath build/main.pdf -Destination '../Somador Vetorial.pdf'
+Copy-Item -LiteralPath build/main.pdf -Destination '../Somador Vetorial.pdf' -Force
 ```
-
-Os intermediários ficam em `LaTeX/build/`; o PDF de leitura fica nesta pasta.
-A organização dos arquivos não executa os projetos nem representa nova
-validação funcional. A comparação textual não foi repetida nesta etapa.
