@@ -43,8 +43,13 @@ entity riscv_cpu_vector is
         vreg_sel_i          : in  std_logic_vector(4 downto 0);   -- Seleção de vreg
         valu_result_lane0_o : out std_logic_vector(31 downto 0);  -- Lane 0 do resultado VALU
         valu_result_lane1_o : out std_logic_vector(31 downto 0);  -- Lane 1 do resultado VALU
-        valu_result_lane2_o : out std_logic_vector(31 downto 0);  -- Lane 2 do resultado VALU
-        valu_result_lane3_o : out std_logic_vector(31 downto 0)   -- Lane 3 do resultado VALU
+        valu_result_lane2_o   : out std_logic_vector(31 downto 0);  -- Lane 2 do resultado VALU
+        valu_result_lane3_o   : out std_logic_vector(31 downto 0);  -- Lane 3 do resultado VALU
+        -- Debug de carry e overflow da ALU escalar e da VALU (4 lanes)
+        alu_carry_debug_o     : out std_logic;
+        alu_overflow_debug_o  : out std_logic;
+        valu_carry_debug_o    : out std_logic_vector(3 downto 0);
+        valu_overflow_debug_o : out std_logic_vector(3 downto 0)
     );
 end entity riscv_cpu_vector;
 
@@ -141,6 +146,8 @@ architecture rtl of riscv_cpu_vector is
     signal ex_alu_b       : std_logic_vector(31 downto 0);
     signal ex_alu_result  : std_logic_vector(31 downto 0);
     signal ex_alu_zero    : std_logic;
+    signal ex_alu_carry   : std_logic;
+    signal ex_alu_overflow : std_logic;
     signal ex_branch_taken: std_logic;
     signal ex_target_addr : std_logic_vector(31 downto 0);
     signal ex_forward_a   : std_logic_vector(1 downto 0);
@@ -519,8 +526,8 @@ begin
             alu_ctrl_i => ex_alu_ctrl,
             result_o   => ex_alu_result,
             zero_o     => ex_alu_zero,
-            carry_o    => open,
-            overflow_o => open
+            carry_o    => ex_alu_carry,
+            overflow_o => ex_alu_overflow
         );
     
     -- Seleção do operando A da VALU
@@ -734,5 +741,9 @@ begin
     valu_result_lane1_o   <= ex_valu_result(63 downto 32);
     valu_result_lane2_o   <= ex_valu_result(95 downto 64);
     valu_result_lane3_o   <= ex_valu_result(127 downto 96);
+    alu_carry_debug_o     <= ex_alu_carry;
+    alu_overflow_debug_o  <= ex_alu_overflow;
+    valu_carry_debug_o    <= ex_vcarry;
+    valu_overflow_debug_o <= ex_voverflow;
 
 end architecture rtl;

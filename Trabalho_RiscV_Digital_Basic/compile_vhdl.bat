@@ -37,6 +37,8 @@ ghdl -a --std=08 --ieee=synopsys branch_comparator.vhd
 if errorlevel 1 goto error
 ghdl -a --std=08 --ieee=synopsys program_counter.vhd
 if errorlevel 1 goto error
+ghdl -a --std=08 --ieee=synopsys mem_load_mux.vhd
+if errorlevel 1 goto error
 
 echo.
 echo ========================================

@@ -10,7 +10,8 @@ architecture sim of tb_bench_simd is
     constant CLK_PERIOD : time := 10 ns;
     signal clk, reset, load_enable : std_logic := '0';
     signal imem_addr, imem_data, dmem_addr, dmem_wdata, dmem_rdata : std_logic_vector(31 downto 0);
-    signal dmem_we, hazard_stall, hazard_flush : std_logic;
+    signal dmem_we, hazard_stall, hazard_flush, alu_carry, alu_overflow : std_logic;
+    signal valu_carry, valu_ovf : std_logic_vector(3 downto 0);
     signal pc_debug, instr_debug, alu_debug, reg_debug : std_logic_vector(31 downto 0);
     signal stage_if_pc, stage_id_pc, stage_ex_pc : std_logic_vector(31 downto 0);
     signal reg_sel, vreg_sel : std_logic_vector(4 downto 0) := (others => '0');
@@ -70,7 +71,9 @@ begin
             vreg_debug_lane2_o => vreg_l2, vreg_debug_lane3_o => vreg_l3,
             vreg_sel_i => vreg_sel, valu_result_lane0_o => valu_l0,
             valu_result_lane1_o => valu_l1, valu_result_lane2_o => valu_l2,
-            valu_result_lane3_o => valu_l3
+            valu_result_lane3_o => valu_l3,
+            alu_carry_debug_o => alu_carry, alu_overflow_debug_o => alu_overflow,
+            valu_carry_debug_o => valu_carry, valu_overflow_debug_o => valu_ovf
         );
     imem_data  <= IMEM(to_integer(unsigned(imem_addr(6 downto 2))));
     dmem_rdata <= dmem(to_integer(unsigned(dmem_addr(6 downto 2))));
