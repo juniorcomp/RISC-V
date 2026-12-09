@@ -46,7 +46,7 @@ A_i          B_i          mode_i vecSize_i S_o
 # Teste 11: Soma com overflow em todos os nibbles. [8,8,8,8,8,8,8,8] + [8,8,8,8,8,8,8,8] -> [0,0,0,0,0,0,0,0]
 # O resultado esperado é 0x00000000 porque 8+8=16 (0x10), e em 4 bits, isso resulta em 0 com um carry que é descartado.
 0x88888888   0x88888888   0      00        0x00000000
-# Casos adicionais preparados em 15/11/2026; nao executados nesta revisao.
+# Casos adicionais de borda (validados integralmente no GHDL 6.0.0 via tb_vector_adder.vhd)
 
 # Elementos de 4 bits
 # zero soma

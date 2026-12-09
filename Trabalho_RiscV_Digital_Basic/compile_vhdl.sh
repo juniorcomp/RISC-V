@@ -26,6 +26,7 @@ ghdl -a --std=08 --ieee=synopsys hazard_unit.vhd || exit 1
 ghdl -a --std=08 --ieee=synopsys forwarding_unit.vhd || exit 1
 ghdl -a --std=08 --ieee=synopsys branch_comparator.vhd || exit 1
 ghdl -a --std=08 --ieee=synopsys program_counter.vhd || exit 1
+ghdl -a --std=08 --ieee=synopsys mem_load_mux.vhd || exit 1
 
 echo ""
 echo "========================================"
