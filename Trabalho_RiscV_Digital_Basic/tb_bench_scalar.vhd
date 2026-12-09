@@ -10,7 +10,7 @@ architecture sim of tb_bench_scalar is
     constant CLK_PERIOD : time := 10 ns;
     signal clk, reset, load_enable : std_logic := '0';
     signal imem_addr, imem_data, dmem_addr, dmem_wdata, dmem_rdata : std_logic_vector(31 downto 0);
-    signal dmem_we, hazard_stall, hazard_flush : std_logic;
+    signal dmem_we, hazard_stall, hazard_flush, alu_carry, alu_overflow : std_logic;
     signal pc_debug, instr_debug, alu_debug, reg_debug : std_logic_vector(31 downto 0);
     signal stage_if_pc, stage_id_pc, stage_ex_pc : std_logic_vector(31 downto 0);
     signal reg_sel : std_logic_vector(4 downto 0) := (others => '0');
@@ -63,7 +63,8 @@ begin
             alu_result_debug_o => alu_debug, reg_debug_o => reg_debug,
             reg_sel_i => reg_sel, stage_if_pc_o => stage_if_pc,
             stage_id_pc_o => stage_id_pc, stage_ex_pc_o => stage_ex_pc,
-            hazard_stall_o => hazard_stall, hazard_flush_o => hazard_flush
+            hazard_stall_o => hazard_stall, hazard_flush_o => hazard_flush,
+            alu_carry_debug_o => alu_carry, alu_overflow_debug_o => alu_overflow
         );
     imem_data  <= IMEM(to_integer(unsigned(imem_addr(6 downto 2))));
     dmem_rdata <= dmem(to_integer(unsigned(dmem_addr(6 downto 2))));

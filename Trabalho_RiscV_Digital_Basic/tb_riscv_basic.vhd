@@ -29,6 +29,8 @@ architecture sim of tb_riscv_basic is
     signal stage_ex_pc  : std_logic_vector(31 downto 0);
     signal hazard_stall : std_logic;
     signal hazard_flush : std_logic;
+    signal alu_carry    : std_logic;
+    signal alu_overflow : std_logic;
 
     type mem_t is array (0 to 63) of std_logic_vector(31 downto 0);
 
@@ -153,8 +155,10 @@ begin
             stage_if_pc_o      => stage_if_pc,
             stage_id_pc_o      => stage_id_pc,
             stage_ex_pc_o      => stage_ex_pc,
-            hazard_stall_o     => hazard_stall,
-            hazard_flush_o     => hazard_flush
+            hazard_stall_o       => hazard_stall,
+            hazard_flush_o       => hazard_flush,
+            alu_carry_debug_o    => alu_carry,
+            alu_overflow_debug_o => alu_overflow
         );
 
     imem_data <= IMEM(to_integer(unsigned(imem_addr(7 downto 2))));

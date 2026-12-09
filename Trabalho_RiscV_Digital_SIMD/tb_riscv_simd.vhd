@@ -39,6 +39,10 @@ architecture sim of tb_riscv_simd is
     signal valu_lane1   : std_logic_vector(31 downto 0);
     signal valu_lane2   : std_logic_vector(31 downto 0);
     signal valu_lane3   : std_logic_vector(31 downto 0);
+    signal alu_carry    : std_logic;
+    signal alu_overflow : std_logic;
+    signal valu_carry   : std_logic_vector(3 downto 0);
+    signal valu_ovf     : std_logic_vector(3 downto 0);
 
     type mem_t is array (0 to 63) of std_logic_vector(31 downto 0);
 
@@ -138,8 +142,12 @@ begin
             vreg_sel_i          => vreg_sel,
             valu_result_lane0_o => valu_lane0,
             valu_result_lane1_o => valu_lane1,
-            valu_result_lane2_o => valu_lane2,
-            valu_result_lane3_o => valu_lane3
+            valu_result_lane2_o   => valu_lane2,
+            valu_result_lane3_o   => valu_lane3,
+            alu_carry_debug_o     => alu_carry,
+            alu_overflow_debug_o  => alu_overflow,
+            valu_carry_debug_o    => valu_carry,
+            valu_overflow_debug_o => valu_ovf
         );
 
     imem_data <= IMEM(to_integer(unsigned(imem_addr(7 downto 2))));

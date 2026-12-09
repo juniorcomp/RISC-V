@@ -34,8 +34,11 @@ entity riscv_cpu is
         stage_id_pc_o   : out std_logic_vector(31 downto 0);
         stage_ex_pc_o   : out std_logic_vector(31 downto 0);
         -- Debug de hazards
-        hazard_stall_o  : out std_logic;
-        hazard_flush_o  : out std_logic
+        hazard_stall_o       : out std_logic;
+        hazard_flush_o       : out std_logic;
+        -- Debug de carry e overflow da ALU
+        alu_carry_debug_o    : out std_logic;
+        alu_overflow_debug_o : out std_logic
     );
 end entity riscv_cpu;
 
@@ -114,6 +117,8 @@ architecture rtl of riscv_cpu is
     signal ex_alu_b       : std_logic_vector(31 downto 0);
     signal ex_alu_result  : std_logic_vector(31 downto 0);
     signal ex_alu_zero    : std_logic;
+    signal ex_alu_carry   : std_logic;
+    signal ex_alu_overflow : std_logic;
     signal ex_branch_taken: std_logic;
     signal ex_target_addr : std_logic_vector(31 downto 0);
     signal ex_forward_a   : std_logic_vector(1 downto 0);
@@ -381,8 +386,8 @@ begin
             alu_ctrl_i => ex_alu_ctrl,
             result_o   => ex_alu_result,
             zero_o     => ex_alu_zero,
-            carry_o    => open,
-            overflow_o => open
+            carry_o    => ex_alu_carry,
+            overflow_o => ex_alu_overflow
         );
     
     -- Comparador de Branch
@@ -527,7 +532,9 @@ begin
     stage_if_pc_o      <= if_pc;
     stage_id_pc_o      <= id_pc;
     stage_ex_pc_o      <= ex_pc;
-    hazard_stall_o     <= stall_if or stall_id;
-    hazard_flush_o     <= flush_id or flush_ex;
+    hazard_stall_o       <= stall_if or stall_id;
+    hazard_flush_o       <= flush_id or flush_ex;
+    alu_carry_debug_o    <= ex_alu_carry;
+    alu_overflow_debug_o <= ex_alu_overflow;
 
 end architecture rtl;
