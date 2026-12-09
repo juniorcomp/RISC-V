@@ -1,0 +1,224 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage[brazilian]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2cm,top=2.35cm,bottom=2.2cm,headheight=16pt]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,ragged2e,tikz,xcolor,microtype,fancyhdr,caption,hyperref,textcomp,float}
+\usetikzlibrary{arrows.meta,positioning}
+
+\definecolor{pescblue}{HTML}{252548}
+\definecolor{pescmid}{HTML}{3B6998}
+\definecolor{pescorange}{HTML}{F47A38}
+\definecolor{pescteal}{HTML}{2A9D8F}
+\definecolor{softblue}{HTML}{EAF1F8}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=pescblue,
+  urlcolor=pescblue,
+  citecolor=pescblue,
+  pdfauthor={Jeson Wen Chen (DRE 123051893); João Batista Alves Brasil Junior (DRE 121091172); Paulo Cesar Vaz de Barros (DRE 123105464)},
+  pdftitle={Somador/Subtrator Vetorial de 32 Bits (Atividade Prática AVX)},
+  pdfsubject={EEL580 - Arquitetura de Computadores; Turma de 2026.2}
+}
+
+\setlength{\parindent}{1.1em}
+\setlength{\parskip}{5pt}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=2em
+\captionsetup{font=small,labelfont=bf}
+
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\Centering\arraybackslash}p{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small EEL580 - Arquitetura de Computadores}
+\rhead{\small Somador Vetorial (AVX)}
+\cfoot{\thepage}
+
+\begin{document}
+
+% ==================== CAPA ====================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+{\Large Universidade Federal do Rio de Janeiro}\par
+\vspace{0.35cm}
+\includegraphics[height=3.6cm,keepaspectratio]{poli-logo.pdf}\par
+\vspace{0.35cm}
+{\large Escola Politécnica}\par
+\vspace{0.7cm}
+{\color{pescblue}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.35cm}
+{\Huge\bfseries Somador Vetorial}\par
+\vspace{0.25cm}
+{\Large Somador/Subtrator Combinacional CLA de 32 Bits com Largura Configurável}\par
+\vspace{0.35cm}
+{\color{pescorange}\rule{0.82\textwidth}{1.2pt}}\par
+\vspace{0.65cm}
+EEL580 - Arquitetura de Computadores\par
+Professor: Diego Leonel Cadete Dutra\par
+\vspace{0.75cm}
+{\large\bfseries Integrantes}\par
+\vspace{0.15cm}
+Jeson Wen Chen --- DRE: 123051893\par
+João Batista Alves Brasil Junior --- DRE: 121091172\par
+Paulo Cesar Vaz de Barros --- DRE: 123105464\par
+\vspace{0.4cm}
+{\large Turma de 2026.2}\par
+\vfill
+Rio de Janeiro, 9 de dezembro de 2026
+\end{center}
+\end{titlepage}
+\setcounter{page}{2}
+
+% ==================== RESUMO ====================
+\section*{\color{pescblue}Resumo}
+Este relatório apresenta o projeto arquitetural, a implementação em VHDL e a validação funcional de um circuito combinacional único de somador/subtrator vetorial de 32~bits para a Atividade Prática AVX. Inspirado no paralelismo de subpalavra (\emph{subword parallelism}, Seção~3.6 de Patterson e Hennessy~\cite{patterson2021}) e em geradores de antecipação de transporte (\emph{Carry-Lookahead}, Apêndice~A e CI~74S182~\cite{ti_74s182}), o módulo \texttt{vector\_adder\_subtractor.vhd} opera sobre elementos inteiros empacotados de 4, 8, 16 ou 32~bits selecionados por \texttt{vecSize\_i}, reutilizando integralmente os mesmos 8 grupos CLA de 4~bits sem duplicar somadores. A subtração em complemento de dois e o isolamento estrito entre elementos são obtidos pela inversão condicional de \texttt{B\_i} e pelo reinício controlado da cadeia de \emph{carry} com \texttt{mode\_i} nas fronteiras de cada largura. A validação automatizada em GHDL~6.0.0~\cite{ghdl} (\texttt{tb\_vector\_adder.vhd}) e os registros de simulação no Digital~\cite{digital_sim} aprovaram integralmente todos os \textbf{35 vetores de teste} de \texttt{test\_cases.tv} (modos de 4, 8, 16 e 32~bits, incluindo zero, máximo, \emph{overflow} e empréstimo isolado).
+
+% ==================== SEÇÃO 1 ====================
+\section*{\color{pescblue}1. Objetivo, Interface e Premissas}
+Instruções SIMD modernas (como \texttt{vpaddb}, \texttt{vpaddw} e \texttt{vpaddd} em AVX-512) exploram paralelismo de subpalavra processando múltiplos inteiros empacotados em uma mesma unidade aritmética. Para evitar a replicação de hardware completo para cada largura, o circuito implementa um único núcleo combinacional de 32~bits com controle dinâmico das fronteiras de propagação de \emph{carry}.
+
+A Tabela~\ref{tab:interface_avx} especifica a interface exata adotada em \texttt{vector\_adder\_subtractor.vhd} e no circuito de teste \texttt{testbench.dig}, e a Tabela~\ref{tab:modos_avx} detalha os quatro modos de empacotamento suportados.
+
+\begin{table}[H]
+\centering
+\caption{Interface do módulo combinacional \texttt{vector\_adder\_subtractor.vhd}.}
+\label{tab:interface_avx}
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}L{3.2cm}L{3.2cm}Y@{}}
+\toprule
+\textbf{Sinal} & \textbf{Tipo / Largura} & \textbf{Função} \\
+\midrule
+\texttt{A\_i}, \texttt{B\_i} & \texttt{std\_logic\_vector(31 downto 0)} & Operandos vetoriais empacotados de 32~bits \\
+\texttt{mode\_i} & \texttt{std\_logic} & \texttt{'0'} para soma; \texttt{'1'} para subtração (complemento de 2) \\
+\texttt{vecSize\_i} & \texttt{std\_logic\_vector(1 downto 0)} & Seleciona a largura dos elementos (4, 8, 16 ou 32~bits) \\
+\texttt{S\_o} & \texttt{std\_logic\_vector(31 downto 0)} & Resultado empacotado (truncado por elemento) \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Modos de operação vetorial controlados por \texttt{vecSize\_i}.}
+\label{tab:modos_avx}
+{\small\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}C{2.4cm}C{3.2cm}C{3.0cm}Y@{}}
+\toprule
+\textbf{\texttt{vecSize\_i}} & \textbf{Largura ($w$)} & \textbf{Elementos} & \textbf{Fronteiras com reinício de \emph{carry} ($c_{\text{in}} = \texttt{mode\_i}$)} \\
+\midrule
+\texttt{"00"} & 4~bits & 8 & Grupos 0, 1, 2, 3, 4, 5, 6 e 7 (todos isolados) \\
+\texttt{"01"} & 8~bits & 4 & Grupos 0, 2, 4 e 6 \\
+\texttt{"10"} & 16~bits & 2 & Grupos 0 e 4 \\
+\texttt{"11"} & 32~bits & 1 & Apenas grupo 0 (cadeia CLA completa) \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+Como premissas arquiteturais, o elemento de índice~0 ocupa os bits menos significativos, cada operação é executada em aritmética modular $\bmod\, 2^w$ (sem saturação e sem propagação de \emph{overflow} ou empréstimo para o elemento adjacente), e o circuito é estritamente combinacional (sem \emph{clock}, \emph{reset} ou blocos de ALU prontos do Digital).
+
+\clearpage
+
+% ==================== SEÇÃO 2 ====================
+\section*{\color{pescblue}2. Arquitetura CLA Hierárquica e Reuso de Recursos}
+
+A Figura~\ref{fig:cla_arch} ilustra a estrutura em dois níveis do somador/subtrator em \texttt{vector\_adder\_subtractor.vhd}, que compartilha a geração bit a bit e os oito grupos de 4~bits entre todas as larguras.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  blk/.style={draw=pescblue, fill=softblue, rounded corners=3pt, minimum height=1.0cm, text width=2.55cm, align=center, font=\scriptsize\bfseries},
+  grp/.style={draw=pescmid, fill=pescmid!14, rounded corners=2pt, minimum height=0.85cm, text width=1.4cm, align=center, font=\tiny\bfseries},
+  ctrl/.style={draw=pescorange, fill=pescorange!16, rounded corners=3pt, minimum height=1.05cm, text width=4.6cm, align=center, font=\scriptsize\bfseries},
+  >=Stealth
+]
+  % Nivel 1: Preparacao e P/G
+  \node[blk] (prep) {Passo 1--2\\$B' = B \oplus \texttt{mode\_i}$\\$p_i = A_i \oplus B'_i$, $g_i = A_i \cdot B'_i$};
+  \node[blk, right=0.6cm of prep, text width=3.2cm] (pg) {Passo 3 (8 grupos de 4 bits)\\$P_k = p_{4k+3}\cdots p_{4k}$\\$G_k = g_{4k+3} + \dots$};
+  \node[ctrl, right=0.6cm of pg] (cla) {Passo 4: CLA Entre Grupos\\Pré-cálculo 16b + 16b\\Mux por \texttt{vecSize\_i} (quebra com \texttt{mode\_i})};
+
+  \draw[->, thick, pescblue] (prep) -- (pg);
+  \draw[->, thick, pescblue] (pg) -- (cla);
+
+  % Nivel 2: Expansao intra-grupo e soma
+  \node[blk, below=0.9cm of pg, text width=4.2cm] (intra) {Passo 5: CLA Intra-Grupo (8 $\times$ 4 bits)\\$c_{\text{bit}}(4k+0..3)$ em paralelo a partir de $c_{\text{group}}(k)$};
+  \node[blk, right=0.7cm of intra, fill=pescteal!14, draw=pescteal, text width=3.2cm] (sum) {Passo 6: Soma Final\\$S_o = p_{\text{bit}} \oplus c_{\text{bit}}$\\(32 bits em paralelo)};
+
+  \draw[->, thick, pescorange] (cla.south) |- (intra.east);
+  \draw[->, thick, pescblue] (prep.south) |- (intra.west);
+  \draw[->, thick, pescteal] (intra) -- (sum);
+\end{tikzpicture}
+\caption{Arquitetura combinacional CLA hierárquica de dois níveis em \texttt{vector\_adder\_subtractor.vhd}: compartilhamento de $p_i/g_i$ e dos 8 grupos de 4~bits com seleção de fronteiras por \texttt{vecSize\_i}.}
+\label{fig:cla_arch}
+\end{figure}
+
+\subsection*{2.1 Soma, Subtração e Isolamento por Complemento de Dois}
+Para evitar a construção de um subtrator separado, o Passo~1 inverte \texttt{B\_i} bit a bit quando \texttt{mode\_i = '1'} (\texttt{b\_modified <= B\_i xor (31 downto 0 => mode\_i)}). No Passo~4, o mesmo sinal \texttt{mode\_i} é injetado como \emph{carry-in} inicial ($c_{\text{in}}$) no grupo inicial de cada elemento empacotado. Como $\overline{B} + 1 \equiv -B \pmod{2^w}$, cada elemento $j$ calcula exatamente:
+\[
+S[j] = (A[j] + B[j]) \bmod 2^w \quad (\texttt{mode\_i} = 0), \qquad
+S[j] = (A[j] - B[j]) \bmod 2^w \quad (\texttt{mode\_i} = 1),
+\]
+garantindo que nenhum \emph{carry} ou \emph{borrow} ultrapasse a fronteira de $w$ bits.
+
+\subsection*{2.2 Análise de Latência e Economia de Recursos}
+Em um somador \emph{ripple-carry} convencional de 32~bits, o caminho crítico percorre 32 estágios sequenciais de propagação de \emph{carry} ($\mathcal{O}(N)$). A arquitetura CLA hierárquica implementada reduz drasticamente essa profundidade lógica ($\mathcal{O}(\log N)$): os sinais $p_i, g_i$ são gerados simultaneamente em 1 nível lógico, os oito grupos de 4~bits produzem $P_k, G_k$ em paralelo, a lógica entre grupos antecipa os \emph{carries} dos dois blocos de 16~bits (à semelhança de dois CIs 74S182 encadeados~\cite{ti_74s182}) e, por fim, os oito grupos expandem $c_{\text{bit}}$ e o XOR final em paralelo.
+
+Sob o critério de uso de recursos, o projeto evita completamente a abordagem ingênua de instanciar quatro somadores separados (32, 16, 8 e 4~bits) com multiplexador de 32~bits na saída: toda a lógica de $p_i$, $g_i$, $P_k$, $G_k$, CLA intra-grupo e XOR final é única, restringindo o custo adicional de configurabilidade apenas ao multiplexador dos 7 sinais de \emph{carry} entre grupos (\texttt{c\_group\_in(1..7)}).
+
+\subsection*{2.3 Organização Modular do Repositório}
+O módulo \texttt{Somador\_Vetorial\_VHDL} integra o submódulo \texttt{RISC-V} (\url{https://github.com/juniorcomp/RISC-V}) vinculado ao repositório principal da disciplina (\url{https://github.com/juniorcomp/arqcomp_26_2}), reunindo o código VHDL (\texttt{vector\_adder\_subtractor.vhd}), o circuito Digital (\texttt{testbench.dig}), os vetores de teste (\texttt{test\_cases.tv}), o \emph{testbench} GHDL (\texttt{tb\_vector\_adder.vhd}) e este relatório \LaTeX{}.
+
+\clearpage
+
+% ==================== SEÇÃO 3 ====================
+\section*{\color{pescblue}3. Validação Funcional (GHDL 6.0.0 e Digital)}
+
+O módulo \texttt{vector\_adder\_subtractor.vhd} foi analisado e simulado no \textbf{GHDL~6.0.0} (\texttt{--std=08 --ieee=synopsys}) por meio do \emph{testbench} autoverificável \texttt{tb\_vector\_adder.vhd}, cobrindo integralmente todos os \textbf{35 vetores de teste} definidos em \texttt{test\_cases.tv} (os 11 casos funcionais registrados em \texttt{testbench.dig}/\texttt{teste.csv} somados aos 24 casos de borda --- seis por largura: zero em soma/subtração, máximo, \emph{overflow} em todos os elementos, empréstimo em todos os elementos e empréstimo restrito ao elemento inferior). Todos os 35 vetores foram aprovados com zero falhas (\texttt{PASS\_AVX\_ALL} em 175~ns). A Tabela~\ref{tab:validacao_avx} apresenta uma amostra representativa dos casos validados em cada largura.
+
+\begin{table}[H]
+\centering
+\caption{Amostra representativa dos 35 vetores validados em GHDL~6.0.0 (\texttt{tb\_vector\_adder.vhd}, aprovação 35/35).}
+\label{tab:validacao_avx}
+{\footnotesize\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{@{}L{2.8cm}L{3.5cm}C{1.5cm}C{2.4cm}Y@{}}
+\toprule
+\textbf{Modo / Largura} & \textbf{Entradas \texttt{A\_i}, \texttt{B\_i} (hex)} & \textbf{\texttt{mode\_i}} & \textbf{\texttt{S\_o} (hex)} & \textbf{Propriedade verificada} \\
+\midrule
+32~bits (\texttt{"11"}) & \texttt{10002000}, \texttt{00030004} & \texttt{0} & \texttt{10032004} & Soma 32~bits com propagação completa \\
+32~bits (\texttt{"11"}) & \texttt{FFFFFFFF}, \texttt{00000001} & \texttt{0} & \texttt{00000000} & \emph{Overflow} completo em 32~bits \\
+16~bits (\texttt{"10"}) & \texttt{FFF00001}, \texttt{00200001} & \texttt{0} & \texttt{00100002} & \emph{Overflow} contido no elemento superior \\
+16~bits (\texttt{"10"}) & \texttt{00000000}, \texttt{00000001} & \texttt{1} & \texttt{0000FFFF} & Empréstimo isolado no elemento inferior \\
+8~bits (\texttt{"01"}) & \texttt{FFCCBBAA}, \texttt{0F0C0B0A} & \texttt{1} & \texttt{F0C0B0A0} & Subtração paralela de 4 bytes \\
+8~bits (\texttt{"01"}) & \texttt{00000000}, \texttt{00000001} & \texttt{1} & \texttt{000000FF} & Zero propagação de empréstimo ao byte~1 \\
+4~bits (\texttt{"00"}) & \texttt{12345678}, \texttt{87654321} & \texttt{0} & \texttt{99999999} & Soma paralela de 8 \emph{nibbles} \\
+4~bits (\texttt{"00"}) & \texttt{88888888}, \texttt{88888888} & \texttt{0} & \texttt{00000000} & \emph{Overflow} simultâneo nos 8 \emph{nibbles} \\
+4~bits (\texttt{"00"}) & \texttt{00000000}, \texttt{00000001} & \texttt{1} & \texttt{0000000F} & Empréstimo contido no \emph{nibble}~0 \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+% ==================== SEÇÃO 4 ====================
+\section*{\color{pescblue}4. Conclusão}
+O somador/subtrator vetorial de 32~bits atende a todos os requisitos funcionais e de desempenho da Atividade Prática AVX em um único módulo VHDL combinacional. A arquitetura CLA hierárquica de dois níveis reduz o caminho crítico em relação a estruturas \emph{ripple-carry}, enquanto o reinício seletivo dos \emph{carries} entre grupos de 4~bits com \texttt{mode\_i} garante operação independente em 4, 8, 16 e 32~bits com mínimo custo adicional de hardware. A aprovação integral dos 35 vetores de teste no GHDL~6.0.0 e no simulador Digital comprova a corretude aritmética e o isolamento estrito entre elementos em todas as condições de borda.
+
+% ==================== REFERÊNCIAS ====================
+\begin{thebibliography}{9}
+\bibitem{patterson2021}
+PATTERSON, D. A.; HENNESSY, J. L. \emph{Computer Organization and Design RISC-V Edition: The Hardware Software Interface}. 2. ed. Cambridge, MA: Morgan Kaufmann (Elsevier), 2021. ISBN 978-0-12-820331-6.
+
+\bibitem{ti_74s182}
+TEXAS INSTRUMENTS. \emph{SN54S182, SN74S182 Look-Ahead Carry Generators Datasheet}. Dallas: Texas Instruments, 1988.
+
+\bibitem{digital_sim}
+NEEMANN, H. \emph{Digital -- A digital logic designer and circuit simulator}. Disponível em: \url{https://github.com/hneemann/Digital}. Acesso em: dez. 2026.
+
+\bibitem{ghdl}
+GINGOLD, T. et al. \emph{GHDL -- Open-source simulator for VHDL (Version 6.0.0)}. Disponível em: \url{https://github.com/ghdl/ghdl}. Acesso em: dez. 2026.
+\end{thebibliography}
+
+\end{document}
