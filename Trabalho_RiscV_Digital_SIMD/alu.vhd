@@ -86,12 +86,18 @@ begin
     -- Flag zero: '1' se resultado é zero
     zero_o <= '1' when result_internal = x"00000000" else '0';
     
-    -- Debug: carry da soma
-    carry_o <= add_result(32) when alu_ctrl_i = ALU_ADD else '0';
+    -- Debug: carry out (na subtracao em C2, carry_out = not borrow)
+    carry_o <= add_result(32)       when alu_ctrl_i = ALU_ADD else
+               (not sub_result(32)) when alu_ctrl_i = ALU_SUB else
+               '0';
     
-    -- Debug: overflow (simplificado - verifica mudança de sinal na soma)
-    overflow_o <= (not a_i(31) and not b_i(31) and result_internal(31)) or
-                  (a_i(31) and b_i(31) and not result_internal(31))
-                  when alu_ctrl_i = ALU_ADD else '0';
+    -- Debug: overflow com sinal em ADD e SUB
+    overflow_o <= ((not a_i(31) and not b_i(31) and result_internal(31)) or
+                   (a_i(31) and b_i(31) and not result_internal(31)))
+                  when alu_ctrl_i = ALU_ADD else
+                  ((not a_i(31) and b_i(31) and result_internal(31)) or
+                   (a_i(31) and not b_i(31) and not result_internal(31)))
+                  when alu_ctrl_i = ALU_SUB else
+                  '0';
 
 end architecture rtl;
