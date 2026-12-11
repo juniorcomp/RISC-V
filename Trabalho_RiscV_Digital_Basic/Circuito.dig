@@ -553,7 +553,7 @@
           <string>ALU Carry Debug</string>
         </entry>
       </elementAttributes>
-      <pos x="680" y="220" />
+      <pos x="680" y="340" />
     </visualElement>
     <visualElement>
       <elementName>Tunnel</elementName>
@@ -562,8 +562,12 @@
           <string>NetName</string>
           <string>ALU_CARRY</string>
         </entry>
+        <entry>
+          <string>rotation</string>
+          <rotation rotation="2" />
+        </entry>
       </elementAttributes>
-      <pos x="640" y="220" />
+      <pos x="640" y="340" />
     </visualElement>
     <visualElement>
       <elementName>Tunnel</elementName>
@@ -583,7 +587,7 @@
           <string>ALU Overflow Debug</string>
         </entry>
       </elementAttributes>
-      <pos x="680" y="300" />
+      <pos x="680" y="420" />
     </visualElement>
     <visualElement>
       <elementName>Tunnel</elementName>
@@ -592,8 +596,12 @@
           <string>NetName</string>
           <string>ALU_OVF</string>
         </entry>
+        <entry>
+          <string>rotation</string>
+          <rotation rotation="2" />
+        </entry>
       </elementAttributes>
-      <pos x="640" y="300" />
+      <pos x="640" y="420" />
     </visualElement>
   </visualElements>
   <wires>
@@ -942,12 +950,12 @@
       <p2 x="-580" y="580" />
     </wire>
     <wire>
-      <p1 x="640" y="220" />
-      <p2 x="680" y="220" />
+      <p1 x="640" y="340" />
+      <p2 x="680" y="340" />
     </wire>
     <wire>
-      <p1 x="640" y="300" />
-      <p2 x="680" y="300" />
+      <p1 x="640" y="420" />
+      <p2 x="680" y="420" />
     </wire>
   </wires>
   <measurementOrdering />
