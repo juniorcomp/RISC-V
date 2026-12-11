@@ -24,7 +24,7 @@
         </entry>
         <entry>
           <string>externalOutputs</string>
-          <string>imem_addr_o:32,dmem_addr_o:32,dmem_wdata_o:32,dmem_we_o,pc_debug_o:32,instr_debug_o:32,alu_result_debug_o:32,reg_debug_o:32,stage_if_pc_o:32,stage_id_pc_o:32,stage_ex_pc_o:32,hazard_stall_o,hazard_flush_o</string>
+          <string>imem_addr_o:32,dmem_addr_o:32,dmem_wdata_o:32,dmem_we_o,pc_debug_o:32,instr_debug_o:32,alu_result_debug_o:32,reg_debug_o:32,stage_if_pc_o:32,stage_id_pc_o:32,stage_ex_pc_o:32,hazard_stall_o,hazard_flush_o,alu_carry_debug_o,alu_overflow_debug_o</string>
         </entry>
         <entry>
           <string>Width</string>
@@ -535,6 +535,66 @@
       </elementAttributes>
       <pos x="-340" y="480" />
     </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>ALU_CARRY</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-280" y="0" />
+    </visualElement>
+    <visualElement>
+      <elementName>Out</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>ALU Carry Debug</string>
+        </entry>
+      </elementAttributes>
+      <pos x="680" y="220" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>ALU_CARRY</string>
+        </entry>
+      </elementAttributes>
+      <pos x="640" y="220" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>ALU_OVF</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-280" y="20" />
+    </visualElement>
+    <visualElement>
+      <elementName>Out</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>ALU Overflow Debug</string>
+        </entry>
+      </elementAttributes>
+      <pos x="680" y="300" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>ALU_OVF</string>
+        </entry>
+      </elementAttributes>
+      <pos x="640" y="300" />
+    </visualElement>
   </visualElements>
   <wires>
     <wire>
@@ -880,6 +940,14 @@
     <wire>
       <p1 x="-740" y="580" />
       <p2 x="-580" y="580" />
+    </wire>
+    <wire>
+      <p1 x="640" y="220" />
+      <p2 x="680" y="220" />
+    </wire>
+    <wire>
+      <p1 x="640" y="300" />
+      <p2 x="680" y="300" />
     </wire>
   </wires>
   <measurementOrdering />
