@@ -73,17 +73,21 @@ Formato: `imm[11:0] | rs1[4:0] | 0 | vecSize[1:0] | rd[4:0] | opcode[6:0]`.
 | `vaddi.16 vd, vs1, imm` | `010` | `vd[e] = vs1[e] + sext(imm[11:0])[15:0]` (8 elementos de 16 bits) |
 | `vaddi.32 vd, vs1, imm` | `011` | `vd[e] = vs1[e] + sext(imm[11:0])` (4 elementos de 32 bits) |
 
-> **Compatibilidade legada:** instruções `custom-0` com `funct3 = 010` continuam sendo decodificadas como `vaddi.32`.
+> **Compatibilidade e bits reservados:**
+> - Instruções `custom-0` com `funct3 = 010` continuam sendo decodificadas como `vaddi.32` (compatibilidade legada). Já as demais instruções legadas em `custom-0` que possuíam `funct7[1:0] = 00` passam a mapear para `.4` devido à reutilização desse campo por `vecSize`.
+> - Codificações com bits reservados inválidos (`funct3[2] = 1` em `custom-2` ou `funct7[6:2]` inválido em `custom-0`) são decodificadas como `NOP` (sem escrita em registrador vetorial).
 
 ---
 
 ## `vauipc` (`custom-1 = 0101011`, formato U)
 
-Formato: `imm[31:12] | rd[4:0] | opcode[6:0]` (`vecSize = "11"`).
+Formato: `imm[31:12] | rd[4:0] | opcode[6:0]` (`vecSize = "11"` — opera exclusivamente em 32 bits; o assembler aceita `vauipc` ou `vauipc.32`).
 
 | Instrução | Opcode | Operação |
 |-----------|--------|----------|
 | `vauipc vd, imm20` | `0101011` | `vd[k] = PC + (imm20 << 12)` em todas as 4 *lanes* de 32 bits |
+
+> **Observabilidade (`vcarry_o` / `voverflow_o`):** nos modos subpalavra (`.4`, `.8`, `.16`), os sinais de depuração de 4 bits `vcarry_o` e `voverflow_o` (1 bit por *lane*) reportam o *carry*/*borrow* e o *overflow* com sinal do subelemento mais significativo de cada *lane* de 32 bits (bit 31), preservando a pinagem de `Circuito.dig`.
 
 ---
 
