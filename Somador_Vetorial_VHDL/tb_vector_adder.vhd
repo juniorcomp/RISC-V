@@ -61,7 +61,7 @@ architecture sim of tb_vector_adder is
         32 => (x"FFFFFFFF", x"00000000", '0', "11", x"FFFFFFFF"),
         33 => (x"FFFFFFFF", x"00000001", '0', "11", x"00000000"),
         34 => (x"00000000", x"00000001", '1', "11", x"FFFFFFFF"),
-        35 => (x"00000000", x"00000001", '1', "11", x"FFFFFFFF")
+        35 => (x"0000FFFF", x"00000001", '0', "11", x"00010000")
     );
 begin
     dut : entity work.vector_adder_subtractor
