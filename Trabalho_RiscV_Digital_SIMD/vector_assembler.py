@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
 Assembler para a extensao vetorial SIMD do projeto RISC-V (EEL580 - UFRJ).
-Suporta as 8 instrucoes vetoriais com largura configuravel (.4, .8, .16, .32;
-padrao .32 quando omitida) nos espacos custom-0 (0x0B), custom-1 (0x2B) e
-custom-2 (0x5B), alem de instrucoes escalares basicas RV32I e nop.
+Suporta vadd, vsub, vsll, vsrl, vslli, vsrli e vaddi com largura configuravel
+(.4, .8, .16, .32; padrao .32 quando omitida) e vauipc em 32 bits (vauipc ou
+vauipc.32) nos espacos custom-0 (0x0B), custom-1 (0x2B) e custom-2 (0x5B),
+alem de instrucoes escalares basicas RV32I e nop.
 
 Uso:
     python vector_assembler.py test_vector.asm
@@ -73,6 +74,34 @@ def parse_imm(tok: str) -> int:
     return int(tok, 0)
 
 
+def require_arity(parts, expected: int, lineno: int, mnem: str) -> None:
+    if len(parts) != expected:
+        raise ValueError(
+            f"Linha {lineno}: '{mnem}' espera {expected - 1} operando(s), recebeu {len(parts) - 1}"
+        )
+
+
+def validate_range(val: int, lo: int, hi: int, label: str, lineno: int, mnem: str) -> int:
+    if not (lo <= val <= hi):
+        raise ValueError(
+            f"Linha {lineno}: {label} ({val}) fora da faixa [{lo}, {hi}] para '{mnem}'"
+        )
+    return val
+
+
+def validate_shamt(shamt: int, vec_size: int, lineno: int, mnem: str) -> int:
+    max_shamt = (4 << vec_size) - 1
+    return validate_range(shamt, 0, max_shamt, "shamt", lineno, mnem)
+
+
+def validate_vaddi_imm(imm: int, vec_size: int, lineno: int, mnem: str) -> int:
+    if vec_size == VEC_SIZE["4"]:
+        return validate_range(imm, -8, 15, "imediato 4-bit", lineno, mnem)
+    if vec_size == VEC_SIZE["8"]:
+        return validate_range(imm, -128, 255, "imediato 8-bit", lineno, mnem)
+    return validate_range(imm, -2048, 2047, "imediato 12-bit", lineno, mnem)
+
+
 def split_vec_mnemonic(mnem: str, lineno: int):
     if "." in mnem:
         base, width = mnem.split(".", 1)
@@ -105,39 +134,58 @@ def assemble_line(line: str, lineno: int):
     mnem = parts[0].lower()
 
     if mnem == "nop":
+        require_arity(parts, 1, lineno, mnem)
         return 0x00000013
 
-    base, vec_size = split_vec_mnemonic(mnem, lineno)
-    if base in VEC_R:
-        base_f7, f3 = VEC_R[base]
-        vd, vs1, vs2 = parse_reg(parts[1], "v"), parse_reg(parts[2], "v"), parse_reg(parts[3], "v")
-        return enc_r(base_f7 | vec_size, vs2, vs1, f3, vd, OP_VEC0)
-    if base in VEC_SHIFT_I:
-        f3 = VEC_SHIFT_I[base]
-        vd, vs1, shamt = parse_reg(parts[1], "v"), parse_reg(parts[2], "v"), parse_imm(parts[3])
-        imm12 = (vec_size << 5) | (shamt & 0x1F)
-        return enc_i(imm12, vs1, f3, vd, OP_VEC0)
-    if base == "vaddi":
-        vd, vs1, imm = parse_reg(parts[1], "v"), parse_reg(parts[2], "v"), parse_imm(parts[3])
-        return enc_i(imm, vs1, vec_size, vd, OP_VEC2)
-    if mnem == "vauipc":
-        vd, imm20 = parse_reg(parts[1], "v"), parse_imm(parts[2])
-        return enc_u(imm20, vd, OP_VEC1)
-
     if mnem in SCALAR_R:
+        require_arity(parts, 4, lineno, mnem)
         f7, f3 = SCALAR_R[mnem]
         rd, rs1, rs2 = parse_reg(parts[1], "x"), parse_reg(parts[2], "x"), parse_reg(parts[3], "x")
         return enc_r(f7, rs2, rs1, f3, rd, OP_REG)
     if mnem in SCALAR_I:
+        require_arity(parts, 4, lineno, mnem)
         f3 = SCALAR_I[mnem]
         rd, rs1, imm = parse_reg(parts[1], "x"), parse_reg(parts[2], "x"), parse_imm(parts[3])
         if mnem in ("slli", "srli"):
-            imm &= 0x1F
+            validate_range(imm, 0, 31, "shamt", lineno, mnem)
+        else:
+            validate_range(imm, -2048, 2047, "imediato 12-bit", lineno, mnem)
         return enc_i(imm, rs1, f3, rd, OP_IMM)
     if mnem == "lui":
-        return enc_u(parse_imm(parts[2]), parse_reg(parts[1], "x"), OP_LUI)
+        require_arity(parts, 3, lineno, mnem)
+        imm20 = validate_range(parse_imm(parts[2]), 0, 0xFFFFF, "imediato 20-bit", lineno, mnem)
+        return enc_u(imm20, parse_reg(parts[1], "x"), OP_LUI)
     if mnem == "auipc":
-        return enc_u(parse_imm(parts[2]), parse_reg(parts[1], "x"), OP_AUIPC)
+        require_arity(parts, 3, lineno, mnem)
+        imm20 = validate_range(parse_imm(parts[2]), 0, 0xFFFFF, "imediato 20-bit", lineno, mnem)
+        return enc_u(imm20, parse_reg(parts[1], "x"), OP_AUIPC)
+
+    base_cand = mnem.split(".", 1)[0]
+    if base_cand in VEC_R or base_cand in VEC_SHIFT_I or base_cand in ("vaddi", "vauipc"):
+        base, vec_size = split_vec_mnemonic(mnem, lineno)
+        if base in VEC_R:
+            require_arity(parts, 4, lineno, mnem)
+            base_f7, f3 = VEC_R[base]
+            vd, vs1, vs2 = parse_reg(parts[1], "v"), parse_reg(parts[2], "v"), parse_reg(parts[3], "v")
+            return enc_r(base_f7 | vec_size, vs2, vs1, f3, vd, OP_VEC0)
+        if base in VEC_SHIFT_I:
+            require_arity(parts, 4, lineno, mnem)
+            f3 = VEC_SHIFT_I[base]
+            vd, vs1 = parse_reg(parts[1], "v"), parse_reg(parts[2], "v")
+            shamt = validate_shamt(parse_imm(parts[3]), vec_size, lineno, mnem)
+            imm12 = (vec_size << 5) | shamt
+            return enc_i(imm12, vs1, f3, vd, OP_VEC0)
+        if base == "vaddi":
+            require_arity(parts, 4, lineno, mnem)
+            vd, vs1 = parse_reg(parts[1], "v"), parse_reg(parts[2], "v")
+            imm = validate_vaddi_imm(parse_imm(parts[3]), vec_size, lineno, mnem)
+            return enc_i(imm, vs1, vec_size, vd, OP_VEC2)
+        if base == "vauipc":
+            if vec_size != VEC_SIZE["32"]:
+                raise ValueError(f"Linha {lineno}: 'vauipc' opera apenas em 32 bits (use 'vauipc' ou 'vauipc.32')")
+            require_arity(parts, 3, lineno, mnem)
+            imm20 = validate_range(parse_imm(parts[2]), 0, 0xFFFFF, "imediato 20-bit", lineno, mnem)
+            return enc_u(imm20, parse_reg(parts[1], "v"), OP_VEC1)
 
     raise ValueError(f"Linha {lineno}: instrucao nao suportada '{mnem}'")
 

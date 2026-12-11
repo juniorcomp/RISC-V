@@ -62,6 +62,9 @@ architecture rtl of control_unit is
     constant ALU_SRL    : std_logic_vector(3 downto 0) := "0110";
     constant ALU_PASS_B : std_logic_vector(3 downto 0) := "0111";
 
+    -- Largura padrao de subpalavra (32 bits)
+    constant VEC_32B    : std_logic_vector(1 downto 0) := "11";
+
     -- Sinais internos para controle da ALU
     signal alu_ctrl_r_type : std_logic_vector(3 downto 0);
     signal alu_ctrl_i_type : std_logic_vector(3 downto 0);
@@ -137,12 +140,10 @@ begin
         end case;
     end process P_VALU_CTRL_R;
     
-    -- Decodificação do controle da ALU vetorial para instruções I-type vetoriais
+    -- Decodificação do controle da ALU vetorial para instruções I-type de shift
     P_VALU_CTRL_I : process(funct3_i)
     begin
         case funct3_i is
-            when "010" =>  -- VADDI
-                valu_ctrl_i_type <= ALU_ADD;
             when "011" =>  -- VSLLI
                 valu_ctrl_i_type <= ALU_SLL;
             when "111" =>  -- VSRLI
@@ -173,7 +174,7 @@ begin
         valu_ctrl_o  <= ALU_ADD;
         valu_src_o   <= '0';
         vauipc_o     <= '0';
-        vec_size_o   <= "11";
+        vec_size_o   <= VEC_32B;
 
         case opcode_i is
             when OP_R_TYPE =>
@@ -237,34 +238,52 @@ begin
                 alu_ctrl_o  <= ALU_ADD;
 
             -- Instruções vetoriais (custom-0)
+            -- Bits reservados funct7[6:2] devem ser validos para evitar execucao espuria
             when OP_VECTOR =>
-                is_vector_o  <= '1';
-                vreg_write_o <= '1';
                 case funct3_i is
-                    when "000" | "001" | "101" =>  -- VADD, VSUB, VSLL, VSRL (R-type)
-                        valu_src_o  <= '0';  -- Usa vs2
-                        valu_ctrl_o <= valu_ctrl_r_type;
-                        vec_size_o  <= funct7_i(1 downto 0);
-                    when "011" | "111" =>          -- VSLLI, VSRLI (I-type shift, vecSize em funct7[1:0])
-                        valu_src_o  <= '1';  -- Usa imediato
-                        valu_ctrl_o <= valu_ctrl_i_type;
-                        vec_size_o  <= funct7_i(1 downto 0);
-                    when "010" =>                  -- Compatibilidade legada: vaddi.32 em custom-0
-                        valu_src_o  <= '1';  -- Usa imediato
-                        valu_ctrl_o <= ALU_ADD;
-                        vec_size_o  <= "11";
+                    when "000" =>  -- VADD (funct7[6:2]=00000) ou VSUB (funct7[6:2]=01000)
+                        if funct7_i(6 downto 2) = "00000" or funct7_i(6 downto 2) = "01000" then
+                            is_vector_o  <= '1';
+                            vreg_write_o <= '1';
+                            valu_src_o   <= '0';  -- Usa vs2
+                            valu_ctrl_o  <= valu_ctrl_r_type;
+                            vec_size_o   <= funct7_i(1 downto 0);
+                        end if;
+                    when "001" | "101" =>  -- VSLL, VSRL (funct7[6:2]=00000)
+                        if funct7_i(6 downto 2) = "00000" then
+                            is_vector_o  <= '1';
+                            vreg_write_o <= '1';
+                            valu_src_o   <= '0';  -- Usa vs2
+                            valu_ctrl_o  <= valu_ctrl_r_type;
+                            vec_size_o   <= funct7_i(1 downto 0);
+                        end if;
+                    when "011" | "111" =>  -- VSLLI, VSRLI (I-type shift, funct7[6:2]=00000, vecSize em funct7[1:0])
+                        if funct7_i(6 downto 2) = "00000" then
+                            is_vector_o  <= '1';
+                            vreg_write_o <= '1';
+                            valu_src_o   <= '1';  -- Usa imediato
+                            valu_ctrl_o  <= valu_ctrl_i_type;
+                            vec_size_o   <= funct7_i(1 downto 0);
+                        end if;
+                    when "010" =>          -- Compatibilidade legada: vaddi.32 em custom-0
+                        is_vector_o  <= '1';
+                        vreg_write_o <= '1';
+                        valu_src_o   <= '1';  -- Usa imediato
+                        valu_ctrl_o  <= ALU_ADD;
+                        vec_size_o   <= VEC_32B;
                     when others =>
-                        is_vector_o  <= '0';
-                        vreg_write_o <= '0';
+                        null;
                 end case;
 
-            -- VADDI.<w> (custom-2, formato I com vecSize em funct3[1:0])
+            -- VADDI.<w> (custom-2, formato I com funct3[2]='0' e vecSize em funct3[1:0])
             when OP_VADDI =>
-                is_vector_o  <= '1';
-                vreg_write_o <= '1';
-                valu_src_o   <= '1';
-                valu_ctrl_o  <= ALU_ADD;
-                vec_size_o   <= funct3_i(1 downto 0);
+                if funct3_i(2) = '0' then
+                    is_vector_o  <= '1';
+                    vreg_write_o <= '1';
+                    valu_src_o   <= '1';
+                    valu_ctrl_o  <= ALU_ADD;
+                    vec_size_o   <= funct3_i(1 downto 0);
+                end if;
 
             -- VAUIPC (custom-1)
             when OP_VAUIPC =>
@@ -273,7 +292,7 @@ begin
                 vauipc_o     <= '1';
                 valu_src_o   <= '1';  -- Usa imediato
                 valu_ctrl_o  <= ALU_ADD;
-                vec_size_o   <= "11";
+                vec_size_o   <= VEC_32B;
 
             when others =>
                 -- Instrução inválida: NOP

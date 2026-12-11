@@ -2,7 +2,7 @@
 -- Instruction Decoder + Immediate Generator para CPU RISC-V de 32 bits
 -- Decodifica campos da instrução e gera imediato sign-extended
 -- Suporta formatos: R, I, S, B, U, J
--- Extensão vetorial: suporta instruções vetoriais (custom-0, custom-1)
+-- Extensão vetorial: suporta instruções vetoriais (custom-0, custom-1, custom-2)
 -- =============================================================================
 
 library ieee;

@@ -80,7 +80,6 @@ architecture rtl of riscv_cpu_vector is
     signal id_funct7      : std_logic_vector(6 downto 0);
     signal id_imm         : std_logic_vector(31 downto 0);
     signal id_instr_type  : std_logic_vector(2 downto 0);
-    signal id_is_vector   : std_logic;
     signal id_rs1_data    : std_logic_vector(31 downto 0);
     signal id_rs2_data    : std_logic_vector(31 downto 0);
     signal id_reg_write   : std_logic;
@@ -229,6 +228,12 @@ architecture rtl of riscv_cpu_vector is
     -- Sinal interno para debug de registradores vetoriais
     signal vreg_debug_internal : std_logic_vector(127 downto 0);
 
+    -- Larguras de subpalavra vetorial (AVX)
+    constant VEC_4B  : std_logic_vector(1 downto 0) := "00";
+    constant VEC_8B  : std_logic_vector(1 downto 0) := "01";
+    constant VEC_16B : std_logic_vector(1 downto 0) := "10";
+    constant VEC_32B : std_logic_vector(1 downto 0) := "11";
+
     -- =========================================================================
     -- Funcao para expansao (broadcast) de imediato conforme vec_size
     -- =========================================================================
@@ -242,16 +247,16 @@ architecture rtl of riscv_cpu_vector is
         variable imm16  : std_logic_vector(15 downto 0);
     begin
         case vec_size is
-            when "00" => -- 4 bits: replica nibble em 8 subelementos por lane
+            when VEC_4B => -- 4 bits: replica nibble em 8 subelementos por lane
                 imm4   := imm(3 downto 0);
                 lane32 := imm4 & imm4 & imm4 & imm4 & imm4 & imm4 & imm4 & imm4;
-            when "01" => -- 8 bits: replica byte em 4 subelementos por lane
+            when VEC_8B => -- 8 bits: replica byte em 4 subelementos por lane
                 imm8   := imm(7 downto 0);
                 lane32 := imm8 & imm8 & imm8 & imm8;
-            when "10" => -- 16 bits: replica meia-palavra em 2 subelementos por lane
+            when VEC_16B => -- 16 bits: replica meia-palavra em 2 subelementos por lane
                 imm16  := imm(15 downto 0);
                 lane32 := imm16 & imm16;
-            when others => -- 32 bits
+            when others => -- VEC_32B: 32 bits
                 lane32 := imm;
         end case;
         return lane32 & lane32 & lane32 & lane32;
@@ -313,7 +318,7 @@ begin
             funct7_o      => id_funct7,
             imm_o         => id_imm,
             instr_type_o  => id_instr_type,
-            is_vector_o   => id_is_vector
+            is_vector_o   => open
         );
     
     U_CONTROL : entity work.control_unit

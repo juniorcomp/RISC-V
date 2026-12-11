@@ -41,6 +41,7 @@ entity id_ex_vreg is
 end entity id_ex_vreg;
 
 architecture rtl of id_ex_vreg is
+    constant VEC_32B       : std_logic_vector(1 downto 0) := "11";
     signal vs1_data_reg    : std_logic_vector(127 downto 0) := (others => '0');
     signal vs2_data_reg    : std_logic_vector(127 downto 0) := (others => '0');
     signal is_vector_reg   : std_logic := '0';
@@ -48,7 +49,7 @@ architecture rtl of id_ex_vreg is
     signal valu_ctrl_reg   : std_logic_vector(3 downto 0) := (others => '0');
     signal valu_src_reg    : std_logic := '0';
     signal vauipc_reg      : std_logic := '0';
-    signal vec_size_reg    : std_logic_vector(1 downto 0) := "11";
+    signal vec_size_reg    : std_logic_vector(1 downto 0) := VEC_32B;
 begin
     process(clk_i, reset_i)
     begin
@@ -60,7 +61,7 @@ begin
             valu_ctrl_reg  <= (others => '0');
             valu_src_reg   <= '0';
             vauipc_reg     <= '0';
-            vec_size_reg   <= "11";
+            vec_size_reg   <= VEC_32B;
         elsif rising_edge(clk_i) then
             if load_enable_i = '0' then
                 if flush_i = '1' then
@@ -71,7 +72,7 @@ begin
                     valu_ctrl_reg  <= (others => '0');
                     valu_src_reg   <= '0';
                     vauipc_reg     <= '0';
-                    vec_size_reg   <= "11";
+                    vec_size_reg   <= VEC_32B;
                 elsif stall_i = '0' then
                     vs1_data_reg   <= vs1_data_i;
                     vs2_data_reg   <= vs2_data_i;
