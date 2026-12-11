@@ -1,4 +1,4 @@
-# CPU RISC-V Vetorial — Extensão SIMD (4 × 32 bits)
+# CPU RISC-V Vetorial — Extensão SIMD AVX (4, 8, 16 e 32 bits)
 
 **Disciplina:** EEL580 — Arquitetura de Computadores (UFRJ / Escola Politécnica)  
 **Professor:** Diego Leonel Cadete Dutra  
@@ -15,7 +15,7 @@
 
 ## Visão Geral
 
-Extensão SIMD da CPU RISC-V de 32 bits em pipeline de cinco estágios, adicionando 32 registradores vetoriais de 128 bits (`v0`–`v31`, 4 lanes de 32 bits, com `v0` gravável), 4 ALUs paralelas sem propagação de *carry* entre lanes, pipeline e *forwarding* vetoriais dedicados e oito instruções vetoriais (`vadd`, `vaddi`, `vauipc`, `vsub`, `vsll`, `vslli`, `vsrl`, `vsrli`) codificadas nos espaços `custom-0` (`0x0B`) e `custom-1` (`0x2B`), mantendo total compatibilidade com o pipeline escalar RV32I.
+Extensão SIMD da CPU RISC-V de 32 bits em pipeline de cinco estágios, adicionando 32 registradores vetoriais de 128 bits (`v0`–`v31`, com `v0` gravável), 4 núcleos CLA hierárquicos de 32 bits (`cla_vector_adder32.vhd`, reaproveitando a arquitetura da Atividade Prática AVX) operando sobre subpalavras configuráveis de **4, 8, 16 ou 32 bits** (`vecSize`), *shifts* isolados por fronteira, pipeline e *forwarding* vetoriais dedicados e as oito instruções vetoriais (`vadd`, `vaddi`, `vauipc`, `vsub`, `vsll`, `vslli`, `vsrl`, `vsrli`) nos espaços `custom-0` (`0x0B`), `custom-1` (`0x2B`) e `custom-2` (`0x5B`), mantendo total compatibilidade com o pipeline escalar RV32I.
 
 - **Relatório final:** [Relatorio/RiscVVetorial.pdf](Relatorio/RiscVVetorial.pdf)
 - **Fonte LaTeX:** [Relatorio/LaTeX/main.tex](Relatorio/LaTeX/main.tex)
@@ -32,7 +32,7 @@ Extensão SIMD da CPU RISC-V de 32 bits em pipeline de cinco estágios, adiciona
 ghdl -a --std=08 --ieee=synopsys tb_riscv_simd.vhd tb_valu_isolation.vhd tb_bench_simd.vhd
 # Validação das 8 instruções vetoriais + coexistência escalar (com waveform opcional --vcd)
 ghdl -r --std=08 --ieee=synopsys tb_riscv_simd --vcd=wave_simd.vcd
-# Isolamento de carry/overflow (vcarry_o/voverflow_o) e shifts de borda nas 4 lanes
+# Isolamento de carry/overflow (ADD/SUB) e subpalavras de 4, 8, 16 e 32 bits
 ghdl -r --std=08 --ieee=synopsys tb_valu_isolation
 # Benchmark SIMD de 16 elementos (35 ciclos vs. 119 escalar -> speedup 3,40x)
 ghdl -r --std=08 --ieee=synopsys tb_bench_simd

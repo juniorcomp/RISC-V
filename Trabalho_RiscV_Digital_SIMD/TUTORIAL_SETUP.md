@@ -42,7 +42,9 @@ chmod +x compile_vhdl.sh
 |--------|-----------|
 | `alu.vhd` | ALU escalar |
 | `register_file.vhd` | Banco de registradores escalares |
-| `vector_alu.vhd` | ALU vetorial (4 lanes) |
+| `mem_load_mux.vhd` | Multiplexador de carga assíncrona de memória |
+| `cla_vector_adder32.vhd` | Núcleo somador/subtrator CLA hierárquico de 32 bits (4/8/16/32 bits) |
+| `vector_alu.vhd` | ALU vetorial (4 núcleos CLA + *shifts* isolados por largura) |
 | `vector_register_file.vhd` | Banco de registradores vetoriais (128 bits) |
 | `vector_forwarding_unit.vhd` | Forwarding vetorial |
 | `vector_pipeline_regs.vhd` | Registradores de pipeline vetoriais |
@@ -69,7 +71,7 @@ chmod +x compile_vhdl.sh
 | Label | riscv_cpu_vector |
 | Code file | Selecione `riscv_cpu_vector.vhd` |
 | Inputs | `clk_i,reset_i,load_enable_i,imem_data_i:32,dmem_rdata_i:32,reg_sel_i:5,vreg_sel_i:5` |
-| Outputs | `imem_addr_o:32,dmem_addr_o:32,dmem_wdata_o:32,dmem_we_o,pc_debug_o:32,instr_debug_o:32,alu_result_debug_o:32,reg_debug_o:32,stage_if_pc_o:32,stage_id_pc_o:32,stage_ex_pc_o:32,hazard_stall_o,hazard_flush_o,vreg_debug_lane0_o:32,vreg_debug_lane1_o:32,vreg_debug_lane2_o:32,vreg_debug_lane3_o:32,valu_result_lane0_o:32,valu_result_lane1_o:32,valu_result_lane2_o:32,valu_result_lane3_o:32` |
+| Outputs | `imem_addr_o:32,dmem_addr_o:32,dmem_wdata_o:32,dmem_we_o,pc_debug_o:32,instr_debug_o:32,alu_result_debug_o:32,reg_debug_o:32,stage_if_pc_o:32,stage_id_pc_o:32,stage_ex_pc_o:32,hazard_stall_o,hazard_flush_o,vreg_debug_lane0_o:32,vreg_debug_lane1_o:32,vreg_debug_lane2_o:32,vreg_debug_lane3_o:32,valu_result_lane0_o:32,valu_result_lane1_o:32,valu_result_lane2_o:32,valu_result_lane3_o:32,alu_carry_debug_o,alu_overflow_debug_o,valu_carry_debug_o:4,valu_overflow_debug_o:4` |
 
 3. Na aba **Options**, configure o campo **GHDL Options**:
    ```
@@ -160,29 +162,33 @@ RAM Data Out → dmem_rdata_i
 
 ## 8. Exemplo de Programa Vetorial
 
-Programa de teste para a ROM (formato hexadecimal):
+Programa de teste para a ROM (`test_vector.asm`, formato hexadecimal):
 
 ```hex
-0050208B   # vaddi v1, v0, 5    (v1 = [5, 5, 5, 5])
-0030210B   # vaddi v2, v0, 3    (v2 = [3, 3, 3, 3])
-0020818B   # vadd  v3, v1, v2   (v3 = [8, 8, 8, 8])
-4020820B   # vsub  v4, v1, v2   (v4 = [2, 2, 2, 2])
-0020B28B   # vslli v5, v1, 2    (v5 = [20, 20, 20, 20])
+005030DB   # vaddi.32 v1, v0, 5     (v1 = [5, 5, 5, 5])
+0030315B   # vaddi.32 v2, v0, 3     (v2 = [3, 3, 3, 3])
+0620818B   # vadd.32  v3, v1, v2    (v3 = [8, 8, 8, 8])
+4620820B   # vsub.32  v4, v1, v2    (v4 = [2, 2, 2, 2])
+0620B28B   # vslli.32 v5, v1, 2     (v5 = [20, 20, 20, 20])
+0FF0135B   # vaddi.8  v6, v0, 0xFF  (v6 = [0xFFFFFFFF, ...])
+001013DB   # vaddi.8  v7, v0, 1     (v7 = [0x01010101, ...])
+0273040B   # vadd.8   v8, v6, v7    (v8 = [0x00000000, ...] - wrap em bytes)
+008004DB   # vaddi.4  v9, v0, 8     (v9 = [0x88888888, ...])
+0094850B   # vadd.4   v10, v9, v9   (v10 = [0x00000000, ...] - wrap em nibbles)
 00000013   # nop
 ```
 
 **Para carregar no Digital:**
 1. Clique com o botão direito na ROM
 2. Selecione **Edit content**
-3. Cole os valores hexadecimais (um por linha, sem os comentários)
+3. Cole os valores hexadecimais (um por linha, sem os comentários), ou gere a linha CSV via `python vector_assembler.py test_vector.asm`
 
 ### Verificação
 
-1. Configure `vreg_sel_i = 1` para observar v1
+1. Configure `vreg_sel_i = 1` para observar `v1`
 2. Execute alguns ciclos
 3. Verifique se `vreg_debug_lane*_o` mostra `0x00000005` em cada lane
-4. Configure `vreg_sel_i = 3` para observar v3
-5. Verifique se mostra `0x00000008` (resultado de 5+3)
+4. Configure `vreg_sel_i = 3` para observar `v3` (`0x00000008`), `vreg_sel_i = 8` para observar `v8` (`0x00000000` após *wrap-around* de bytes) e `vreg_sel_i = 10` para `v10` (`0x00000000` após *wrap-around* de *nibbles*)
 
 ---
 
@@ -218,7 +224,7 @@ Use `reg_sel_i` (0-31) para selecionar qual registrador escalar observar em `reg
 - Verifique se a memória de instruções está carregada
 
 ### Registradores vetoriais mostram valores incorretos
-- Verifique se as instruções usam o opcode correto (`0x0B` ou `0x2B`)
+- Verifique se as instruções usam o opcode correto (`0x0B` para `custom-0`, `0x2B` para `custom-1` ou `0x5B` para `custom-2`) e os bits de largura `vecSize` adequados
 - Verifique se `vreg_sel_i` está configurado para o registrador desejado
 
 ---

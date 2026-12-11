@@ -2,7 +2,7 @@
 -- Instruction Decoder + Immediate Generator para CPU RISC-V de 32 bits
 -- Decodifica campos da instrução e gera imediato sign-extended
 -- Suporta formatos: R, I, S, B, U, J
--- Extensão vetorial: suporta instruções vetoriais (custom-0, custom-1)
+-- Extensão vetorial: suporta instruções vetoriais (custom-0, custom-1, custom-2)
 -- =============================================================================
 
 library ieee;
@@ -43,8 +43,9 @@ architecture rtl of instruction_decoder is
     constant OP_AUIPC    : std_logic_vector(6 downto 0) := "0010111";  -- auipc
     
     -- Opcodes vetoriais (extensão custom)
-    constant OP_VECTOR   : std_logic_vector(6 downto 0) := "0001011";  -- custom-0: vadd, vsub, vsll, vsrl, vaddi, vslli, vsrli
+    constant OP_VECTOR   : std_logic_vector(6 downto 0) := "0001011";  -- custom-0: vadd, vsub, vsll, vsrl, vslli, vsrli (e vaddi.32 legado)
     constant OP_VAUIPC   : std_logic_vector(6 downto 0) := "0101011";  -- custom-1: vauipc
+    constant OP_VADDI    : std_logic_vector(6 downto 0) := "1011011";  -- custom-2: vaddi.4/8/16/32
 
     -- Tipos de instrução
     constant TYPE_R : std_logic_vector(2 downto 0) := "000";
@@ -132,8 +133,8 @@ begin
                 instr_type_o <= TYPE_J;
                 is_vector_o <= '0';
                 
-            -- Instruções vetoriais (custom-0)
-            when OP_VECTOR =>
+            -- Instruções vetoriais (custom-0 e custom-2)
+            when OP_VECTOR | OP_VADDI =>
                 imm_o <= imm_i_type;  -- Usa formato I para vaddi, vslli, vsrli
                 instr_type_o <= TYPE_V;
                 is_vector_o <= '1';

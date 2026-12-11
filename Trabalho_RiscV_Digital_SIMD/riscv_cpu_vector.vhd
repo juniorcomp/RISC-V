@@ -80,7 +80,6 @@ architecture rtl of riscv_cpu_vector is
     signal id_funct7      : std_logic_vector(6 downto 0);
     signal id_imm         : std_logic_vector(31 downto 0);
     signal id_instr_type  : std_logic_vector(2 downto 0);
-    signal id_is_vector   : std_logic;
     signal id_rs1_data    : std_logic_vector(31 downto 0);
     signal id_rs2_data    : std_logic_vector(31 downto 0);
     signal id_reg_write   : std_logic;
@@ -101,6 +100,7 @@ architecture rtl of riscv_cpu_vector is
     signal id_valu_ctrl   : std_logic_vector(3 downto 0);
     signal id_valu_src    : std_logic;
     signal id_vauipc      : std_logic;
+    signal id_vec_size    : std_logic_vector(1 downto 0);
     
     -- Dados vetoriais do ID
     signal id_vs1_data    : std_logic_vector(127 downto 0);
@@ -138,6 +138,7 @@ architecture rtl of riscv_cpu_vector is
     signal ex_valu_ctrl   : std_logic_vector(3 downto 0);
     signal ex_valu_src    : std_logic;
     signal ex_vauipc      : std_logic;
+    signal ex_vec_size    : std_logic_vector(1 downto 0);
     
     -- =========================================================================
     -- Sinais do Estágio EX (Execute) - Escalares
@@ -227,13 +228,38 @@ architecture rtl of riscv_cpu_vector is
     -- Sinal interno para debug de registradores vetoriais
     signal vreg_debug_internal : std_logic_vector(127 downto 0);
 
+    -- Larguras de subpalavra vetorial (AVX)
+    constant VEC_4B  : std_logic_vector(1 downto 0) := "00";
+    constant VEC_8B  : std_logic_vector(1 downto 0) := "01";
+    constant VEC_16B : std_logic_vector(1 downto 0) := "10";
+    constant VEC_32B : std_logic_vector(1 downto 0) := "11";
+
     -- =========================================================================
-    -- Constante para expansão de imediato para vetor
+    -- Funcao para expansao (broadcast) de imediato conforme vec_size
     -- =========================================================================
-    function expand_imm_to_vector(imm : std_logic_vector(31 downto 0)) 
-        return std_logic_vector is
+    function expand_imm_to_vector(
+        imm      : std_logic_vector(31 downto 0);
+        vec_size : std_logic_vector(1 downto 0)
+    ) return std_logic_vector is
+        variable lane32 : std_logic_vector(31 downto 0);
+        variable imm4   : std_logic_vector(3 downto 0);
+        variable imm8   : std_logic_vector(7 downto 0);
+        variable imm16  : std_logic_vector(15 downto 0);
     begin
-        return imm & imm & imm & imm;
+        case vec_size is
+            when VEC_4B => -- 4 bits: replica nibble em 8 subelementos por lane
+                imm4   := imm(3 downto 0);
+                lane32 := imm4 & imm4 & imm4 & imm4 & imm4 & imm4 & imm4 & imm4;
+            when VEC_8B => -- 8 bits: replica byte em 4 subelementos por lane
+                imm8   := imm(7 downto 0);
+                lane32 := imm8 & imm8 & imm8 & imm8;
+            when VEC_16B => -- 16 bits: replica meia-palavra em 2 subelementos por lane
+                imm16  := imm(15 downto 0);
+                lane32 := imm16 & imm16;
+            when others => -- VEC_32B: 32 bits
+                lane32 := imm;
+        end case;
+        return lane32 & lane32 & lane32 & lane32;
     end function;
 
 begin
@@ -292,7 +318,7 @@ begin
             funct7_o      => id_funct7,
             imm_o         => id_imm,
             instr_type_o  => id_instr_type,
-            is_vector_o   => id_is_vector
+            is_vector_o   => open
         );
     
     U_CONTROL : entity work.control_unit
@@ -315,7 +341,8 @@ begin
             vreg_write_o => id_vreg_write,
             valu_ctrl_o  => id_valu_ctrl,
             valu_src_o   => id_valu_src,
-            vauipc_o     => id_vauipc
+            vauipc_o     => id_vauipc,
+            vec_size_o   => id_vec_size
         );
     
     -- Banco de registradores escalares
@@ -423,13 +450,15 @@ begin
             valu_ctrl_i   => id_valu_ctrl,
             valu_src_i    => id_valu_src,
             vauipc_i      => id_vauipc,
+            vec_size_i    => id_vec_size,
             vs1_data_o    => ex_vs1_data,
             vs2_data_o    => ex_vs2_data,
             is_vector_o   => ex_is_vector,
             vreg_write_o  => ex_vreg_write,
             valu_ctrl_o   => ex_valu_ctrl,
             valu_src_o    => ex_valu_src,
-            vauipc_o      => ex_vauipc
+            vauipc_o      => ex_vauipc,
+            vec_size_o    => ex_vec_size
         );
     
     -- =========================================================================
@@ -542,11 +571,11 @@ begin
     end process P_VALU_A_SELECT;
     
     -- Seleção do operando B da VALU
-    P_VALU_B_SELECT : process(ex_valu_src, ex_imm, ex_vs2_forwarded)
+    P_VALU_B_SELECT : process(ex_valu_src, ex_imm, ex_vec_size, ex_vs2_forwarded)
     begin
         if ex_valu_src = '1' then
-            -- Expande imediato para vetor
-            ex_valu_b <= expand_imm_to_vector(ex_imm);
+            -- Expande imediato conforme vec_size para todas as lanes
+            ex_valu_b <= expand_imm_to_vector(ex_imm, ex_vec_size);
         else
             ex_valu_b <= ex_vs2_forwarded;
         end if;
@@ -558,6 +587,7 @@ begin
             va_i        => ex_valu_a,
             vb_i        => ex_valu_b,
             valu_ctrl_i => ex_valu_ctrl,
+            vec_size_i  => ex_vec_size,
             vresult_o   => ex_valu_result,
             vcarry_o    => ex_vcarry,
             voverflow_o => ex_voverflow

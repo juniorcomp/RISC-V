@@ -1,7 +1,12 @@
-# Programa de teste vetorial
-vaddi v1, v0, 5    # v1 = v0 + 5 = [5, 5, 5, 5]
-vaddi v2, v0, 3    # v2 = v0 + 3 = [3, 3, 3, 3]
-vadd  v3, v1, v2   # v3 = v1 + v2 = [8, 8, 8, 8]
-vsub  v4, v1, v2   # v4 = v1 - v2 = [2, 2, 2, 2]
-vslli v5, v1, 2    # v5 = v1 << 2 = [20, 20, 20, 20]
-nop                # fim
+# Programa de teste vetorial (32 bits e subpalavras AVX de 8 e 4 bits)
+vaddi.32 v1, v0, 5     # v1 = [5, 5, 5, 5] (32b)
+vaddi.32 v2, v0, 3     # v2 = [3, 3, 3, 3] (32b)
+vadd.32  v3, v1, v2    # v3 = [8, 8, 8, 8] (32b)
+vsub.32  v4, v1, v2    # v4 = [2, 2, 2, 2] (32b)
+vslli.32 v5, v1, 2     # v5 = [20, 20, 20, 20] (32b)
+vaddi.8  v6, v0, 0xFF  # v6 = [0xFFFFFFFF, ...] (bytes 0xFF)
+vaddi.8  v7, v0, 1     # v7 = [0x01010101, ...] (bytes 0x01)
+vadd.8   v8, v6, v7    # v8 = [0x00000000, ...] (wrap-around em bytes)
+vaddi.4  v9, v0, 8     # v9 = [0x88888888, ...] (nibbles 0x8)
+vadd.4   v10, v9, v9   # v10 = [0x00000000, ...] (wrap-around em nibbles)
+nop                    # fim

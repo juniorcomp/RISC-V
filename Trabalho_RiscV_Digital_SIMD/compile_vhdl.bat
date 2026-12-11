@@ -43,6 +43,8 @@ if errorlevel 1 goto error
 echo Compilando modulos vetoriais...
 ghdl -a --std=08 --ieee=synopsys vector_register_file.vhd
 if errorlevel 1 goto error
+ghdl -a --std=08 --ieee=synopsys cla_vector_adder32.vhd
+if errorlevel 1 goto error
 ghdl -a --std=08 --ieee=synopsys vector_alu.vhd
 if errorlevel 1 goto error
 ghdl -a --std=08 --ieee=synopsys vector_pipeline_regs.vhd
