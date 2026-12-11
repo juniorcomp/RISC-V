@@ -27,7 +27,7 @@ Este submódulo reúne os três projetos em VHDL para o simulador **Digital** + 
 
 ## Validação Rápida via GHDL
 
-Cada pasta possui scripts de compilação (`compile_vhdl.bat` / `compile_vhdl.sh`) e um *testbench* autoverificável em VHDL-2008:
+As pastas de CPU possuem scripts de compilação (`compile_vhdl.bat` / `compile_vhdl.sh`), e cada um dos três projetos conta com um *testbench* autoverificável em VHDL-2008:
 
 ```powershell
 # 1. Somador Vetorial AVX (35/35 vetores de 4, 8, 16 e 32 bits)
