@@ -30,6 +30,7 @@ ghdl -a --std=08 --ieee=synopsys mem_load_mux.vhd || exit 1
 
 echo "Compilando modulos vetoriais..."
 ghdl -a --std=08 --ieee=synopsys vector_register_file.vhd || exit 1
+ghdl -a --std=08 --ieee=synopsys cla_vector_adder32.vhd || exit 1
 ghdl -a --std=08 --ieee=synopsys vector_alu.vhd || exit 1
 ghdl -a --std=08 --ieee=synopsys vector_pipeline_regs.vhd || exit 1
 ghdl -a --std=08 --ieee=synopsys vector_forwarding_unit.vhd || exit 1

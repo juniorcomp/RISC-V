@@ -27,6 +27,7 @@ entity id_ex_vreg is
         valu_ctrl_i     : in  std_logic_vector(3 downto 0);
         valu_src_i      : in  std_logic;
         vauipc_i        : in  std_logic;
+        vec_size_i      : in  std_logic_vector(1 downto 0);
         -- Saídas para estágio EX
         vs1_data_o      : out std_logic_vector(127 downto 0);
         vs2_data_o      : out std_logic_vector(127 downto 0);
@@ -34,7 +35,8 @@ entity id_ex_vreg is
         vreg_write_o    : out std_logic;
         valu_ctrl_o     : out std_logic_vector(3 downto 0);
         valu_src_o      : out std_logic;
-        vauipc_o        : out std_logic
+        vauipc_o        : out std_logic;
+        vec_size_o      : out std_logic_vector(1 downto 0)
     );
 end entity id_ex_vreg;
 
@@ -46,6 +48,7 @@ architecture rtl of id_ex_vreg is
     signal valu_ctrl_reg   : std_logic_vector(3 downto 0) := (others => '0');
     signal valu_src_reg    : std_logic := '0';
     signal vauipc_reg      : std_logic := '0';
+    signal vec_size_reg    : std_logic_vector(1 downto 0) := "11";
 begin
     process(clk_i, reset_i)
     begin
@@ -57,6 +60,7 @@ begin
             valu_ctrl_reg  <= (others => '0');
             valu_src_reg   <= '0';
             vauipc_reg     <= '0';
+            vec_size_reg   <= "11";
         elsif rising_edge(clk_i) then
             if load_enable_i = '0' then
                 if flush_i = '1' then
@@ -67,6 +71,7 @@ begin
                     valu_ctrl_reg  <= (others => '0');
                     valu_src_reg   <= '0';
                     vauipc_reg     <= '0';
+                    vec_size_reg   <= "11";
                 elsif stall_i = '0' then
                     vs1_data_reg   <= vs1_data_i;
                     vs2_data_reg   <= vs2_data_i;
@@ -75,6 +80,7 @@ begin
                     valu_ctrl_reg  <= valu_ctrl_i;
                     valu_src_reg   <= valu_src_i;
                     vauipc_reg     <= vauipc_i;
+                    vec_size_reg   <= vec_size_i;
                 end if;
             end if;
         end if;
@@ -87,6 +93,7 @@ begin
     valu_ctrl_o  <= valu_ctrl_reg;
     valu_src_o   <= valu_src_reg;
     vauipc_o     <= vauipc_reg;
+    vec_size_o   <= vec_size_reg;
 end architecture rtl;
 
 -- =============================================================================
