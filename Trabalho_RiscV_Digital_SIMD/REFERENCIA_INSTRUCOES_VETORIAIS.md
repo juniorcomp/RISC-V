@@ -1,136 +1,114 @@
-# Instruções Vetoriais RISC-V - Referência
+# Instruções Vetoriais RISC-V — Referência (Alinhada à AP AVX)
 
-Documentação das instruções vetoriais implementadas na extensão da CPU RISC-V.
+Documentação das instruções vetoriais implementadas na extensão SIMD da CPU RISC-V com suporte dinâmico a subpalavras de **4, 8, 16 e 32 bits** (`vecSize`).
 
 ---
 
 ## Visão Geral
 
 A extensão vetorial implementa operações SIMD com:
-- **32 registradores vetoriais** (`v0`-`v31`)
-- **128 bits por registrador** (4 lanes × 32 bits)
+- **32 registradores vetoriais** (`v0`–`v31`) de **128 bits** (4 *lanes* × 32 bits)
+- **Larguras de elemento configuráveis (`vecSize`)** por instrução, reutilizando 4 núcleos **CLA hierárquicos de 32 bits** (`cla_vector_adder32.vhd`):
+  - `.4` (`vecSize = "00"`): **32 elementos de 4 bits** (8 por *lane*)
+  - `.8` (`vecSize = "01"`): **16 elementos de 8 bits** (4 por *lane*)
+  - `.16` (`vecSize = "10"`): **8 elementos de 16 bits** (2 por *lane*)
+  - `.32` (`vecSize = "11"`): **4 elementos de 32 bits** (1 por *lane*, padrão quando o sufixo é omitido)
 - **`v0` é gravável** (diferente de `x0` escalar)
 
 ---
 
-## Opcodes
+## Opcodes (Espaços Custom RISC-V)
 
 | Nome | Opcode (binário) | Opcode (hex) | Uso |
 |------|------------------|--------------|-----|
-| `custom-0` | `0001011` | `0x0B` | Instruções vetoriais R-type e I-type |
-| `custom-1` | `0101011` | `0x2B` | VAUIPC (U-type) |
+| `custom-0` | `0001011` | `0x0B` | R-type (`vadd.<w>`, `vsub.<w>`, `vsll.<w>`, `vsrl.<w>`) e Shift-I (`vslli.<w>`, `vsrli.<w>`) + legado `vaddi` (`funct3 = 010`) |
+| `custom-1` | `0101011` | `0x2B` | `vauipc` (U-type, 32 bits por *lane*) |
+| `custom-2` | `1011011` | `0x5B` | `vaddi.<w>` (I-type com `vecSize` em `funct3[1:0]`) |
 
 ---
 
-## Instruções R-type
+## Tabela de `vecSize`
 
-Formato: `funct7[6:0] | rs2[4:0] | rs1[4:0] | funct3[2:0] | rd[4:0] | opcode[6:0]`
-
-| Instrução | funct7 | funct3 | Operação | Descrição |
-|-----------|--------|--------|----------|-----------|
-| `vadd vd, vs1, vs2` | `0000000` | `000` | `vd = vs1 + vs2` | Soma vetorial |
-| `vsub vd, vs1, vs2` | `0100000` | `000` | `vd = vs1 - vs2` | Subtração vetorial |
-| `vsll vd, vs1, vs2` | `0000000` | `001` | `vd = vs1 << vs2[4:0]` | Shift left lógico |
-| `vsrl vd, vs1, vs2` | `0000000` | `101` | `vd = vs1 >> vs2[4:0]` | Shift right lógico |
+| Sufixo | `vecSize` | Bits por elemento | Elementos em 128 bits | Máscara de `shamt` |
+|--------|-----------|-------------------|-----------------------|--------------------|
+| `.4`   | `00`      | 4 bits            | 32 (8 por *lane*)     | `shamt[1:0]` (0–3) |
+| `.8`   | `01`      | 8 bits            | 16 (4 por *lane*)     | `shamt[2:0]` (0–7) |
+| `.16`  | `10`      | 16 bits           | 8 (2 por *lane*)      | `shamt[3:0]` (0–15) |
+| `.32`  | `11`      | 32 bits           | 4 (1 por *lane*)      | `shamt[4:0]` (0–31) |
 
 ---
 
-## Instruções I-type
+## Instruções R-type (`custom-0 = 0001011`)
 
-Formato: `imm[11:0] | rs1[4:0] | funct3[2:0] | rd[4:0] | opcode[6:0]`
+Formato: `funct7[6:0] | rs2[4:0] | rs1[4:0] | funct3[2:0] | rd[4:0] | opcode[6:0]`, onde `funct7[1:0] = vecSize`.
 
-| Instrução | funct3 | Operação | Descrição |
-|-----------|--------|----------|-----------|
-| `vaddi vd, vs1, imm` | `010` | `vd = vs1 + imm` | Soma com imediato |
-| `vslli vd, vs1, shamt` | `011` | `vd = vs1 << shamt` | Shift left com imediato |
-| `vsrli vd, vs1, shamt` | `111` | `vd = vs1 >> shamt` | Shift right com imediato |
-
-> **Nota:** Para `vslli` e `vsrli`, o imediato usa apenas os 5 bits menos significativos (shamt).
-
----
-
-## VAUIPC (U-type)
-
-Formato: `imm[31:12] | rd[4:0] | opcode[6:0]`
-
-| Instrução | Opcode | Operação | Descrição |
-|-----------|--------|----------|-----------|
-| `vauipc vd, imm` | `0101011` | `vd = PC + (imm << 12)` | Add upper immediate to PC |
+| Instrução | `funct7` | `funct3` | Operação por subpalavra |
+|-----------|----------|----------|-------------------------|
+| `vadd.<w> vd, vs1, vs2` | `00000` & `vecSize` | `000` | `vd[e] = vs1[e] + vs2[e]` (CLA sem vazamento de carry) |
+| `vsub.<w> vd, vs1, vs2` | `01000` & `vecSize` | `000` | `vd[e] = vs1[e] - vs2[e]` (C2 por elemento) |
+| `vsll.<w> vd, vs1, vs2` | `00000` & `vecSize` | `001` | `vd[e] = vs1[e] << (vs2[e] & mask)` |
+| `vsrl.<w> vd, vs1, vs2` | `00000` & `vecSize` | `101` | `vd[e] = vs1[e] >>_L (vs2[e] & mask)` |
 
 ---
 
-## Códigos de Controle da VALU
+## Instruções I-type de Deslocamento (`custom-0 = 0001011`)
 
-| Código | Binário | Operação |
-|--------|---------|----------|
-| `0` | `0000` | ADD |
-| `1` | `0001` | SUB |
-| `5` | `0101` | SLL |
-| `6` | `0110` | SRL |
+Formato: `00000 | vecSize[1:0] | shamt[4:0] | rs1[4:0] | funct3[2:0] | rd[4:0] | opcode[6:0]` (`funct7[1:0] = inst[26:25] = vecSize`).
+
+| Instrução | `funct7` | `funct3` | Operação por subpalavra |
+|-----------|----------|----------|-------------------------|
+| `vslli.<w> vd, vs1, shamt` | `00000` & `vecSize` | `011` | `vd[e] = vs1[e] << (shamt & mask)` |
+| `vsrli.<w> vd, vs1, shamt` | `00000` & `vecSize` | `111` | `vd[e] = vs1[e] >>_L (shamt & mask)` |
 
 ---
 
-## Exemplos de Codificação
+## Instrução `vaddi.<w>` (`custom-2 = 1011011`)
 
-### vaddi v1, v0, 5
-```
-imm[11:0]    = 000000000101 (5)
-rs1[4:0]     = 00000 (v0)
-funct3[2:0]  = 010
-rd[4:0]      = 00001 (v1)
-opcode[6:0]  = 0001011
+Formato: `imm[11:0] | rs1[4:0] | 0 | vecSize[1:0] | rd[4:0] | opcode[6:0]`.
 
-Binário: 0000 0000 0101 0000 0010 0000 1000 1011
-Hex:     0x0050208B
-```
+| Instrução | `funct3` | Operação |
+|-----------|----------|----------|
+| `vaddi.4 vd, vs1, imm`  | `000` | `vd[e] = vs1[e] + imm[3:0]` (32 elementos de 4 bits) |
+| `vaddi.8 vd, vs1, imm`  | `001` | `vd[e] = vs1[e] + imm[7:0]` (16 elementos de 8 bits) |
+| `vaddi.16 vd, vs1, imm` | `010` | `vd[e] = vs1[e] + sext(imm[11:0])[15:0]` (8 elementos de 16 bits) |
+| `vaddi.32 vd, vs1, imm` | `011` | `vd[e] = vs1[e] + sext(imm[11:0])` (4 elementos de 32 bits) |
 
-### vadd v3, v1, v2
-```
-funct7[6:0]  = 0000000
-rs2[4:0]     = 00010 (v2)
-rs1[4:0]     = 00001 (v1)
-funct3[2:0]  = 000
-rd[4:0]      = 00011 (v3)
-opcode[6:0]  = 0001011
+> **Compatibilidade legada:** instruções `custom-0` com `funct3 = 010` continuam sendo decodificadas como `vaddi.32`.
 
-Binário: 0000 0000 0010 0000 1000 0001 1000 1011
-Hex:     0x0020818B
-```
+---
 
-### vsub v4, v1, v2
-```
-funct7[6:0]  = 0100000
-rs2[4:0]     = 00010 (v2)
-rs1[4:0]     = 00001 (v1)
-funct3[2:0]  = 000
-rd[4:0]      = 00100 (v4)
-opcode[6:0]  = 0001011
+## `vauipc` (`custom-1 = 0101011`, formato U)
 
-Binário: 0100 0000 0010 0000 1000 0010 0000 1011
-Hex:     0x4020820B
-```
+Formato: `imm[31:12] | rd[4:0] | opcode[6:0]` (`vecSize = "11"`).
+
+| Instrução | Opcode | Operação |
+|-----------|--------|----------|
+| `vauipc vd, imm20` | `0101011` | `vd[k] = PC + (imm20 << 12)` em todas as 4 *lanes* de 32 bits |
+
+---
+
+## Exemplos de Codificação (conferidos com `vector_assembler.py`)
+
+| Assembly | Binário / Hex | Observação |
+|----------|---------------|------------|
+| `vaddi.32 v1, v0, 5` | `0x005030DB` | `custom-2`, `funct3=011`, `imm=5` |
+| `vadd.32 v3, v1, v2` | `0x0620818B` | `custom-0`, `funct7=0000011`, `funct3=000` |
+| `vsub.32 v4, v1, v2` | `0x4620820B` | `custom-0`, `funct7=0100011`, `funct3=000` |
+| `vaddi.8 v6, v0, 0xFF` | `0x0FF0135B` | `custom-2`, `funct3=001`, replica byte `0xFF` |
+| `vadd.8 v8, v6, v7` | `0x0273040B` | `custom-0`, `funct7=0000001`, 16 bytes em paralelo |
+| `vaddi.4 v9, v0, 8` | `0x008004DB` | `custom-2`, `funct3=000`, replica nibble `0x8` |
 
 ---
 
 ## Assembler
 
-Use o script `vector_assembler.py` para gerar código hexadecimal:
+Use `vector_assembler.py` para gerar palavras hexadecimais e a linha CSV da ROM do Digital:
 
 ```bash
-python vector_assembler.py programa.asm
+python vector_assembler.py test_vector.asm
 ```
 
-Exemplo de programa (`programa.asm`):
-```asm
-vaddi v1, v0, 5    # v1 = [5, 5, 5, 5]
-vaddi v2, v0, 3    # v2 = [3, 3, 3, 3]
-vadd  v3, v1, v2   # v3 = [8, 8, 8, 8]
-vsub  v4, v1, v2   # v4 = [2, 2, 2, 2]
-vslli v5, v1, 2    # v5 = [20, 20, 20, 20]
-nop
+Saída CSV gerada para `test_vector.asm`:
 ```
-
-Saída para Digital ROM:
-```
-50208b,30210b,20818b,4020820b,20b28b,13
+5030db,30315b,620818b,4620820b,620b28b,ff0135b,1013db,273040b,8004db,94850b,13
 ```

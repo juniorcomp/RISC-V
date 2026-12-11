@@ -21,7 +21,7 @@ Este submódulo reúne os três projetos em VHDL para o simulador **Digital** + 
 | :--- | :--- | :--- |
 | [Somador_Vetorial_VHDL/](Somador_Vetorial_VHDL/) | Somador/subtrator combinacional CLA de 32 bits (Atividade Prática AVX) para elementos de 4, 8, 16 e 32 bits, validado em 35/35 vetores no GHDL | [Somador Vetorial.pdf](Somador_Vetorial_VHDL/Relatorio/Somador%20Vetorial.pdf) |
 | [Trabalho_RiscV_Digital_Basic/](Trabalho_RiscV_Digital_Basic/) | CPU RISC-V 32 bits (RV32I, 21 instruções) em pipeline de 5 estágios com *forwarding*, *bypass* WB→ID, *load-use stall*, *flush*, `reset` e pausa `load_enable` | [RiscVBásico.pdf](Trabalho_RiscV_Digital_Basic/Relatorio/RiscVBásico.pdf) |
-| [Trabalho_RiscV_Digital_SIMD/](Trabalho_RiscV_Digital_SIMD/) | Extensão vetorial SIMD ($32 \times 128$ bits, 4 lanes de 32 bits, 8 instruções em `custom-0`/`custom-1`) preservando integralmente o pipeline escalar | [RiscVVetorial.pdf](Trabalho_RiscV_Digital_SIMD/Relatorio/RiscVVetorial.pdf) |
+| [Trabalho_RiscV_Digital_SIMD/](Trabalho_RiscV_Digital_SIMD/) | Extensão vetorial SIMD ($32 \times 128$ bits, 4 núcleos CLA de 32 bits com subpalavras de 4/8/16/32 bits, 8 instruções em `custom-0`/`custom-1`/`custom-2`) preservando integralmente o pipeline escalar | [RiscVVetorial.pdf](Trabalho_RiscV_Digital_SIMD/Relatorio/RiscVVetorial.pdf) |
 
 ---
 
