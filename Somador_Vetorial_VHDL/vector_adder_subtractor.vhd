@@ -58,6 +58,8 @@ begin
         -- Variáveis para pré-calcular toda a cadeia de carry de 32 bits
         variable c : std_logic_vector(7 downto 0);
     begin
+        c_group_in <= (others => '0');
+
         -- Pré-cálculo da cadeia de carry para o primeiro bloco de 16 bits
         c(0) := g_group(0) or (p_group(0) and mode_i);
         c(1) := g_group(1) or (p_group(1) and g_group(0)) or (p_group(1) and p_group(0) and mode_i);
@@ -99,7 +101,7 @@ begin
                 c_group_in(1) <= mode_i; c_group_in(2) <= mode_i; c_group_in(3) <= mode_i;
                 c_group_in(4) <= mode_i; c_group_in(5) <= mode_i; c_group_in(6) <= mode_i; c_group_in(7) <= mode_i;
 
-            when others => c_group_in <= (others => 'X');
+            when others => c_group_in <= (others => '0');
         end case;
     end process P_CARRY_LOGIC;
 
