@@ -35,19 +35,21 @@ cd Somador_Vetorial_VHDL
 ghdl -a --std=08 --ieee=synopsys vector_adder_subtractor.vhd tb_vector_adder.vhd
 ghdl -r --std=08 --ieee=synopsys tb_vector_adder
 
-# 2. CPU Básica (21 instruções RV32I + hazards + pausa + benchmark escalar)
+# 2. CPU Básica (21 instruções RV32I + hazards + pausa + carga assíncrona IMEM/DMEM + benchmark)
 cd ..\Trabalho_RiscV_Digital_Basic
 .\compile_vhdl.bat
-ghdl -a --std=08 --ieee=synopsys riscv_cpu.vhd tb_riscv_basic.vhd tb_bench_scalar.vhd
+ghdl -a --std=08 --ieee=synopsys riscv_cpu.vhd tb_riscv_basic.vhd tb_bench_scalar.vhd tb_mem_load_async.vhd
 ghdl -r --std=08 --ieee=synopsys tb_riscv_basic
 ghdl -r --std=08 --ieee=synopsys tb_bench_scalar
+ghdl -r --std=08 --ieee=synopsys tb_mem_load_async
 
-# 3. CPU Vetorial SIMD (8 instruções vetoriais + isolamento 4 lanes + benchmark + assembler)
+# 3. CPU Vetorial SIMD (8 instruções vetoriais + isolamento 4 lanes + carga assíncrona + benchmark + assembler)
 cd ..\Trabalho_RiscV_Digital_SIMD
 .\compile_vhdl.bat
-ghdl -a --std=08 --ieee=synopsys tb_riscv_simd.vhd tb_valu_isolation.vhd tb_bench_simd.vhd
+ghdl -a --std=08 --ieee=synopsys tb_riscv_simd.vhd tb_valu_isolation.vhd tb_bench_simd.vhd tb_mem_load_async.vhd
 ghdl -r --std=08 --ieee=synopsys tb_riscv_simd
 ghdl -r --std=08 --ieee=synopsys tb_valu_isolation
 ghdl -r --std=08 --ieee=synopsys tb_bench_simd
+ghdl -r --std=08 --ieee=synopsys tb_mem_load_async
 python vector_assembler.py test_vector.asm
 ```

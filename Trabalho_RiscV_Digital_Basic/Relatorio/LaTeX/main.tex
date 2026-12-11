@@ -86,7 +86,7 @@ O projeto atende integralmente às especificações da tarefa prática de projet
 \begin{itemize}
   \item \textbf{Pipeline de cinco estágios:} busca (\texttt{IF}), decodificação (\texttt{ID}), execução (\texttt{EX}), acesso à memória (\texttt{MEM}) e escrita de volta (\texttt{WB}), inspirado na referência clássica de Patterson e Hennessy (Figura~4.66 citada no enunciado / datapath completo com \emph{forwarding} e \emph{hazard detection} do Capítulo~4 da 2.\textordfeminine{} edição RISC-V~\cite{patterson2021}).
   \item \textbf{VHDL puro sem ALU combinacional do Digital:} toda a unidade lógica e aritmética (\texttt{alu.vhd}), o comparador de desvios (\texttt{branch\_comparator.vhd}), o decodificador (\texttt{instruction\_decoder.vhd}), a unidade de controle (\texttt{control\_unit.vhd}), os registradores de pipeline (\texttt{pipeline\_regs.vhd}) e as unidades de \emph{forwarding}/\emph{hazards} são módulos VHDL independentes integrados em \texttt{riscv\_cpu.vhd}.
-  \item \textbf{Arquitetura Harvard (memórias distintas):} barramento de instruções (\texttt{imem\_addr\_o}, \texttt{imem\_data\_i}) conectado à ROM e barramento de dados (\texttt{dmem\_addr\_o}, \texttt{dmem\_wdata\_o}, \texttt{dmem\_rdata\_i}, \texttt{dmem\_we\_o}) conectado à RAM do Digital, entregando uma palavra de 32~bits por ciclo e suportando carga externa assíncrona no circuito.
+  \item \textbf{Arquitetura Harvard (memórias distintas):} barramento de instruções (\texttt{imem\_addr\_o}, \texttt{imem\_data\_i}) conectado à memória de instruções (\texttt{EEPROMDualPort}) e barramento de dados (\texttt{dmem\_addr\_o}, \texttt{dmem\_wdata\_o}, \texttt{dmem\_rdata\_i}, \texttt{dmem\_we\_o}) conectado à RAM de dados (\texttt{RAMDualPort}) no Digital, entregando uma palavra de 32~bits por ciclo e suportando carga externa assíncrona em ambas as memórias.
   \item \textbf{Reset assíncrono e preservação de estado na carga:} \texttt{reset\_i} ativo em nível alto zera PC, banco e registradores de pipeline com prioridade máxima; durante \texttt{load\_enable\_i = '1'}, a CPU congela PC, estágios de pipeline e escritas na RAM e no banco de registradores sem descartar operações pendentes.
   \item \textbf{Observabilidade interna:} exposição de PC, instrução em \texttt{ID}, resultado da ALU em \texttt{EX}, leitura selecionável de qualquer registrador \texttt{x0}--\texttt{x31}, PCs de cada estágio e bandeiras de \emph{stall}/\emph{flush}.
 \end{itemize}
@@ -150,7 +150,7 @@ A Figura~\ref{fig:pipeline_basic} ilustra a organização dos cinco estágios, o
   \draw[->, thick, pescblue] (memwb) -- (wb);
 
   % Memorias externas (Harvard)
-  \node[mem, above=0.65cm of if] (rom) {IMEM (ROM)\\1 palavra/ciclo};
+  \node[mem, above=0.65cm of if] (rom) {IMEM (EEPROM)\\1 palavra/ciclo};
   \node[mem, above=0.65cm of mem] (ram) {DMEM (RAM)\\1 palavra/ciclo};
   \draw[<->, thick, pescteal] (if) -- (rom);
   \draw[<->, thick, pescteal] (mem) -- (ram);
@@ -182,8 +182,8 @@ A Figura~\ref{fig:pipeline_basic} ilustra a organização dos cinco estágios, o
   \item \textbf{MEM e WB (\texttt{pipeline\_regs.vhd}):} em \texttt{MEM}, apresenta endereço e dado de escrita à RAM (com \texttt{dmem\_we\_o} condicionado a \texttt{not load\_enable\_i}); em \texttt{WB}, seleciona entre resultado da ALU, dado lido da RAM ou \texttt{PC+4} (para \texttt{jal}/\texttt{jalr}) para gravar no banco.
 \end{itemize}
 
-\subsection*{2.2 Portas de Depuração e Aferição de Estados Internos}
-Atendendo diretamente ao critério de observabilidade dos módulos VHDL, os blocos internos e a entidade de topo exportam sinais dedicados para inspeção no Digital e em \emph{testbenches}: o módulo \texttt{alu.vhd} calcula \texttt{carry\_o}, \texttt{overflow\_o} e \texttt{zero\_o} em aritmética de 33~bits, e \texttt{riscv\_cpu.vhd} exporta diretamente \texttt{alu\_carry\_debug\_o}, \texttt{alu\_overflow\_debug\_o}, \texttt{pc\_debug\_o}, \texttt{instr\_debug\_o}, \texttt{alu\_result\_debug\_o}, \texttt{reg\_sel\_i}/\texttt{reg\_debug\_o}, \texttt{stage\_if\_pc\_o}, \texttt{stage\_id\_pc\_o}, \texttt{stage\_ex\_pc\_o}, \texttt{hazard\_stall\_o} e \texttt{hazard\_flush\_o}, todos conectados a pinos de saída em \texttt{Circuito.dig}. No circuito Digital, o pino dedicado \texttt{Load Enable} pausa a CPU enquanto o bloco \texttt{mem\_load\_mux.vhd} multiplexa os barramentos externos (\texttt{Ext RAM Addr}, \texttt{Ext RAM Data}, \texttt{Ext RAM WE}, \texttt{Ext RAM Clk}) para carga assíncrona da RAM.
+\subsection*{2.2 Portas de Depuração e Carga Assíncrona das Memórias}
+Atendendo diretamente ao critério de observabilidade dos módulos VHDL, os blocos internos e a entidade de topo exportam sinais dedicados para inspeção no Digital e em \emph{testbenches}: o módulo \texttt{alu.vhd} calcula \texttt{carry\_o}, \texttt{overflow\_o} e \texttt{zero\_o} em aritmética de 33~bits, e \texttt{riscv\_cpu.vhd} exporta diretamente \texttt{alu\_carry\_debug\_o}, \texttt{alu\_overflow\_debug\_o}, \texttt{pc\_debug\_o}, \texttt{instr\_debug\_o}, \texttt{alu\_result\_debug\_o}, \texttt{reg\_sel\_i}/\texttt{reg\_debug\_o}, \texttt{stage\_if\_pc\_o}, \texttt{stage\_id\_pc\_o}, \texttt{stage\_ex\_pc\_o}, \texttt{hazard\_stall\_o} e \texttt{hazard\_flush\_o}, todos conectados a pinos de saída em \texttt{Circuito.dig}. No circuito Digital, o pino dedicado \texttt{Load Enable} pausa a CPU enquanto duas instâncias de \texttt{mem\_load\_mux.vhd} multiplexam os barramentos externos (\texttt{Ext IMEM Addr/Data/WE/Clk} para a \texttt{EEPROMDualPort} de instruções e \texttt{Ext RAM Addr/Data/WE/Clk} para a \texttt{RAMDualPort} de dados) para carga assíncrona de ambas as memórias.
 
 \clearpage
 
@@ -213,7 +213,7 @@ Todo o projeto foi organizado no repositório principal da disciplina (\url{http
 
 % ==================== SEÇÃO 4 ====================
 \section*{\color{pescblue}4. Validação Funcional em GHDL}
-Todos os 10 módulos VHDL foram analisados com \textbf{GHDL~6.0.0} (\texttt{--std=08 --ieee=synopsys}) sem erros e validados pelo \emph{testbench} autoverificável \texttt{tb\_riscv\_basic.vhd}, que modela a ROM de instruções e a RAM de dados (1 palavra/ciclo) e confere via portas de depuração todas as 21 instruções RV32I, os \emph{hazards} e os sinais de controle. A Tabela~\ref{tab:sim_basic} resume os cenários verificados com aprovação integral (\texttt{PASS\_BASIC} em 632~ns de simulação).
+Todos os 10 módulos VHDL foram analisados com \textbf{GHDL~6.1.0}~\cite{ghdl} (\texttt{--std=08 --ieee=synopsys}) sem erros e validados pelos \emph{testbenches} autoverificáveis \texttt{tb\_riscv\_basic.vhd} (todas as 21 instruções RV32I, \emph{hazards} e controles, aprovado com \texttt{PASS\_BASIC} em 632~ns) e \texttt{tb\_mem\_load\_async.vhd} (carga assíncrona inicial e recarga em tempo de execução da \texttt{IMEM} e \texttt{DMEM} via duas instâncias de \texttt{mem\_load\_mux.vhd} durante \texttt{load\_enable\_i = '1'}, aprovado com \texttt{PASS\_MEM\_LOAD\_BASIC} em 332~ns). A Tabela~\ref{tab:sim_basic} resume os cenários verificados.
 
 \begin{table}[H]
 \centering
