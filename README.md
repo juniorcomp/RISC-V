@@ -15,7 +15,7 @@
 
 ## Estrutura do Submódulo
 
-Este submódulo reúne os dois projetos de CPU RISC-V em VHDL para o simulador **Digital** + **GHDL**, mantendo cada biblioteca `work` isolada em seu próprio diretório:
+Este submódulo reúne os três projetos em VHDL para o simulador **Digital** + **GHDL** (Somador Vetorial AVX, CPU RISC-V Básica e CPU RISC-V Vetorial SIMD), mantendo cada biblioteca `work` isolada em seu próprio diretório:
 
 | Pasta | Descrição | Relatório PDF |
 | :--- | :--- | :--- |
@@ -27,18 +27,27 @@ Este submódulo reúne os dois projetos de CPU RISC-V em VHDL para o simulador *
 
 ## Validação Rápida via GHDL
 
-Cada pasta possui scripts de compilação (`compile_vhdl.bat` / `compile_vhdl.sh`) e um *testbench* autoverificável em VHDL-2008:
+As pastas de CPU possuem scripts de compilação (`compile_vhdl.bat` / `compile_vhdl.sh`), e cada um dos três projetos conta com um *testbench* autoverificável em VHDL-2008:
 
 ```powershell
-# CPU Básica (21 instruções RV32I + hazards + pausa)
-cd Trabalho_RiscV_Digital_Basic
-.\compile_vhdl.bat
-ghdl -a --std=08 --ieee=synopsys riscv_cpu.vhd tb_riscv_basic.vhd
-ghdl -r --std=08 --ieee=synopsys tb_riscv_basic
+# 1. Somador Vetorial AVX (35/35 vetores de 4, 8, 16 e 32 bits)
+cd Somador_Vetorial_VHDL
+ghdl -a --std=08 --ieee=synopsys vector_adder_subtractor.vhd tb_vector_adder.vhd
+ghdl -r --std=08 --ieee=synopsys tb_vector_adder
 
-# CPU Vetorial SIMD (8 instruções vetoriais + coexistência escalar + pausa)
+# 2. CPU Básica (21 instruções RV32I + hazards + pausa + benchmark escalar)
+cd ..\Trabalho_RiscV_Digital_Basic
+.\compile_vhdl.bat
+ghdl -a --std=08 --ieee=synopsys riscv_cpu.vhd tb_riscv_basic.vhd tb_bench_scalar.vhd
+ghdl -r --std=08 --ieee=synopsys tb_riscv_basic
+ghdl -r --std=08 --ieee=synopsys tb_bench_scalar
+
+# 3. CPU Vetorial SIMD (8 instruções vetoriais + isolamento 4 lanes + benchmark + assembler)
 cd ..\Trabalho_RiscV_Digital_SIMD
 .\compile_vhdl.bat
-ghdl -a --std=08 --ieee=synopsys tb_riscv_simd.vhd
+ghdl -a --std=08 --ieee=synopsys tb_riscv_simd.vhd tb_valu_isolation.vhd tb_bench_simd.vhd
 ghdl -r --std=08 --ieee=synopsys tb_riscv_simd
+ghdl -r --std=08 --ieee=synopsys tb_valu_isolation
+ghdl -r --std=08 --ieee=synopsys tb_bench_simd
+python vector_assembler.py test_vector.asm
 ```

@@ -1,6 +1,6 @@
 # Instruções de Configuração - CPU RISC-V no Digital
 
-> **CIRCUITO PRÉ-MONTADO**: O arquivo `Circuito.dig` já contém o circuito completo montado com CPU vetorial, memórias e conexões. Para utilizá-lo:
+> **CIRCUITO PRÉ-MONTADO**: O arquivo `Circuito.dig` já contém o circuito completo montado com CPU básica, memórias e conexões. Para utilizá-lo:
 > 1. Execute `compile_vhdl.bat` (Windows) ou `compile_vhdl.sh` (Linux/macOS) para compilar os módulos VHDL
 > 2. Configure o Digital conforme a **Seção 3** (caminho do GHDL no Edit → Settings)
 > 3. Abra `Circuito.dig` no Digital
@@ -54,7 +54,7 @@ chmod +x compile_vhdl.sh
    - **Label**: `riscv_cpu`
    - **Code file**: Selecione `riscv_cpu.vhd`
    - **Inputs**: `clk_i,reset_i,load_enable_i,imem_data_i:32,dmem_rdata_i:32,reg_sel_i:5`
-   - **Outputs**: `imem_addr_o:32,dmem_addr_o:32,dmem_wdata_o:32,dmem_we_o,pc_debug_o:32,instr_debug_o:32,alu_result_debug_o:32,reg_debug_o:32,stage_if_pc_o:32,stage_id_pc_o:32,stage_ex_pc_o:32,hazard_stall_o,hazard_flush_o`
+   - **Outputs**: `imem_addr_o:32,dmem_addr_o:32,dmem_wdata_o:32,dmem_we_o,pc_debug_o:32,instr_debug_o:32,alu_result_debug_o:32,reg_debug_o:32,stage_if_pc_o:32,stage_id_pc_o:32,stage_ex_pc_o:32,hazard_stall_o,hazard_flush_o,alu_carry_debug_o,alu_overflow_debug_o`
 
 
 3. Na aba **Options**, configure o campo **GHDL Options**:

@@ -250,7 +250,7 @@
         </entry>
         <entry>
           <string>externalOutputs</string>
-          <string>imem_addr_o:32,dmem_addr_o:32,dmem_wdata_o:32,dmem_we_o,pc_debug_o:32,instr_debug_o:32,alu_result_debug_o:32,reg_debug_o:32,stage_if_pc_o:32,stage_id_pc_o:32,stage_ex_pc_o:32,hazard_stall_o,hazard_flush_o,vreg_debug_lane0_o:32,vreg_debug_lane1_o:32,vreg_debug_lane2_o:32,vreg_debug_lane3_o:32,valu_result_lane0_o:32,valu_result_lane1_o:32,valu_result_lane2_o:32,valu_result_lane3_o:32</string>
+          <string>imem_addr_o:32,dmem_addr_o:32,dmem_wdata_o:32,dmem_we_o,pc_debug_o:32,instr_debug_o:32,alu_result_debug_o:32,reg_debug_o:32,stage_if_pc_o:32,stage_id_pc_o:32,stage_ex_pc_o:32,hazard_stall_o,hazard_flush_o,vreg_debug_lane0_o:32,vreg_debug_lane1_o:32,vreg_debug_lane2_o:32,vreg_debug_lane3_o:32,valu_result_lane0_o:32,valu_result_lane1_o:32,valu_result_lane2_o:32,valu_result_lane3_o:32,alu_carry_debug_o,alu_overflow_debug_o,valu_carry_debug_o:4,valu_overflow_debug_o:4</string>
         </entry>
         <entry>
           <string>Width</string>
@@ -660,6 +660,150 @@
         </entry>
       </elementAttributes>
       <pos x="-340" y="480" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>ALU_CARRY</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-280" y="160" />
+    </visualElement>
+    <visualElement>
+      <elementName>Out</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>ALU Carry Debug</string>
+        </entry>
+      </elementAttributes>
+      <pos x="1140" y="380" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>ALU_CARRY</string>
+        </entry>
+        <entry>
+          <string>rotation</string>
+          <rotation rotation="2" />
+        </entry>
+      </elementAttributes>
+      <pos x="1100" y="380" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>ALU_OVF</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-280" y="180" />
+    </visualElement>
+    <visualElement>
+      <elementName>Out</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>ALU Overflow Debug</string>
+        </entry>
+      </elementAttributes>
+      <pos x="1140" y="460" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>ALU_OVF</string>
+        </entry>
+        <entry>
+          <string>rotation</string>
+          <rotation rotation="2" />
+        </entry>
+      </elementAttributes>
+      <pos x="1100" y="460" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>VALU_CARRY</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-280" y="200" />
+    </visualElement>
+    <visualElement>
+      <elementName>Out</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>VALU Carry Debug</string>
+        </entry>
+        <entry>
+          <string>Bits</string>
+          <int>4</int>
+        </entry>
+      </elementAttributes>
+      <pos x="1140" y="540" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>VALU_CARRY</string>
+        </entry>
+        <entry>
+          <string>rotation</string>
+          <rotation rotation="2" />
+        </entry>
+      </elementAttributes>
+      <pos x="1100" y="540" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>VALU_OVF</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-280" y="220" />
+    </visualElement>
+    <visualElement>
+      <elementName>Out</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>VALU Overflow Debug</string>
+        </entry>
+        <entry>
+          <string>Bits</string>
+          <int>4</int>
+        </entry>
+      </elementAttributes>
+      <pos x="1140" y="620" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>VALU_OVF</string>
+        </entry>
+        <entry>
+          <string>rotation</string>
+          <rotation rotation="2" />
+        </entry>
+      </elementAttributes>
+      <pos x="1100" y="620" />
     </visualElement>
   </visualElements>
   <wires>
@@ -1182,6 +1326,22 @@
     <wire>
       <p1 x="-740" y="580" />
       <p2 x="-580" y="580" />
+    </wire>
+    <wire>
+      <p1 x="1100" y="380" />
+      <p2 x="1140" y="380" />
+    </wire>
+    <wire>
+      <p1 x="1100" y="460" />
+      <p2 x="1140" y="460" />
+    </wire>
+    <wire>
+      <p1 x="1100" y="540" />
+      <p2 x="1140" y="540" />
+    </wire>
+    <wire>
+      <p1 x="1100" y="620" />
+      <p2 x="1140" y="620" />
     </wire>
   </wires>
   <measurementOrdering />
