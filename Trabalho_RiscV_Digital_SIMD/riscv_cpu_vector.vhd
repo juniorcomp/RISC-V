@@ -624,6 +624,7 @@ begin
         port map (
             rs1_id_i       => id_rs1,
             rs2_id_i       => id_rs2,
+            is_vector_id_i => id_ctrl_is_vector,
             rd_ex_i        => ex_rd_addr,
             mem_read_ex_i  => ex_mem_read,
             branch_taken_i => ex_branch_taken,
