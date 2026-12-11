@@ -38,18 +38,27 @@ architecture sim of tb_bench_simd is
     constant OP_BR   : std_logic_vector(6 downto 0) := "1100011";
     constant OP_VEC0 : std_logic_vector(6 downto 0) := "0001011";
     constant OP_VEC2 : std_logic_vector(6 downto 0) := "1011011";
+    constant VS_32B  : std_logic_vector(1 downto 0) := "11";
     constant NOP     : std_logic_vector(31 downto 0) := x"00000013";
+
+    function enc_vshift_i(vs : std_logic_vector(1 downto 0); shamt, rs1 : integer;
+                          f3 : std_logic_vector(2 downto 0); rd : integer) return std_logic_vector is
+    begin
+        return "00000" & vs & std_logic_vector(to_unsigned(shamt, 5)) &
+               std_logic_vector(to_unsigned(rs1, 5)) & f3 &
+               std_logic_vector(to_unsigned(rd, 5)) & OP_VEC0;
+    end function;
 
     -- 4 iteracoes vetoriais x 4 lanes = 16 elementos; cada lane acumula 4*16 = 64 (soma total = 256)
     constant IMEM : mem_t := (
-        0 => enc_i(5,  0, "011", 1, OP_VEC2),           -- vaddi.32 v1, v0, 5  (a = [5,5,5,5])
-        1 => enc_i(3,  0, "011", 2, OP_VEC2),           -- vaddi.32 v2, v0, 3  (b = [3,3,3,3])
-        2 => enc_i(4,  0, "000", 3, OP_IMM),            -- addi     x3, x0, 4  (count = 4 vetores = 16 elem)
-        3 => enc_i(0,  0, "011", 5, OP_VEC2),           -- vaddi.32 v5, v0, 0  (vacc = [0,0,0,0])
+        0 => enc_i(5,  0, '0' & VS_32B, 1, OP_VEC2),           -- vaddi.32 v1, v0, 5  (a = [5,5,5,5])
+        1 => enc_i(3,  0, '0' & VS_32B, 2, OP_VEC2),           -- vaddi.32 v2, v0, 3  (b = [3,3,3,3])
+        2 => enc_i(4,  0, "000", 3, OP_IMM),                   -- addi     x3, x0, 4  (count = 4 vetores = 16 elem)
+        3 => enc_i(0,  0, '0' & VS_32B, 5, OP_VEC2),           -- vaddi.32 v5, v0, 0  (vacc = [0,0,0,0])
         -- LOOP (PC = 16 = word 4):
-        4 => enc_r("0000011", 2, 1, "000", 4, OP_VEC0), -- vadd.32  v4, v1, v2 ([8,8,8,8])
-        5 => enc_i(97, 4, "011", 4, OP_VEC0),           -- vslli.32 v4, v4, 1  (3*32+1 -> [16,16,16,16])
-        6 => enc_r("0000011", 4, 5, "000", 5, OP_VEC0), -- vadd.32  v5, v5, v4 (vacc += [16,16,16,16])
+        4 => enc_r("00000" & VS_32B, 2, 1, "000", 4, OP_VEC0), -- vadd.32  v4, v1, v2 ([8,8,8,8])
+        5 => enc_vshift_i(VS_32B, 1, 4, "011", 4),             -- vslli.32 v4, v4, 1  ([16,16,16,16])
+        6 => enc_r("00000" & VS_32B, 4, 5, "000", 5, OP_VEC0), -- vadd.32  v5, v5, v4 (vacc += [16,16,16,16])
         7 => enc_i(-1, 3, "000", 3, OP_IMM),            -- addi     x3, x3, -1 (count--)
         8 => enc_b(-16, 0, 3, "001", OP_BR),            -- bne      x3, x0, -16
         9 => enc_i(1,  0, "000", 6, OP_IMM),            -- addi     x6, x0, 1  (done flag)

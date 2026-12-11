@@ -89,52 +89,78 @@ architecture sim of tb_riscv_simd is
     constant OP_VEC2  : std_logic_vector(6 downto 0) := "1011011"; -- custom-2 (vaddi.<w>)
     constant NOP_INS  : std_logic_vector(31 downto 0) := x"00000013";
 
+    constant VS_4B    : std_logic_vector(1 downto 0) := "00";
+    constant VS_8B    : std_logic_vector(1 downto 0) := "01";
+    constant VS_16B   : std_logic_vector(1 downto 0) := "10";
+    constant VS_32B   : std_logic_vector(1 downto 0) := "11";
+
+    function enc_vshift_i(vs : std_logic_vector(1 downto 0); shamt, rs1 : integer;
+                          f3 : std_logic_vector(2 downto 0);
+                          rd : integer) return std_logic_vector is
+    begin
+        return "00000" & vs & std_logic_vector(to_unsigned(shamt, 5)) &
+               std_logic_vector(to_unsigned(rs1, 5)) & f3 &
+               std_logic_vector(to_unsigned(rd, 5)) & OP_VEC0;
+    end function;
+
     constant IMEM : mem_t := (
         -- 8 instrucoes vetoriais (32 bits, vecSize="11") + forwarding + v0 gravavel
-        0  => enc_i(1, 0, "011", 0, OP_VEC2),                 -- vaddi.32 v0, v0, 1  ([1,1,1,1] - v0 writable!)
-        1  => enc_i(4, 0, "011", 1, OP_VEC2),                 -- vaddi.32 v1, v0, 4  ([5,5,5,5] - EX fwd)
-        2  => enc_i(2, 0, "011", 2, OP_VEC2),                 -- vaddi.32 v2, v0, 2  ([3,3,3,3] - MEM fwd)
-        3  => enc_r("0000011", 2, 1, "000", 3, OP_VEC0),      -- vadd.32  v3, v1, v2 ([8,8,8,8])
-        4  => enc_r("0100011", 2, 1, "000", 4, OP_VEC0),      -- vsub.32  v4, v1, v2 ([2,2,2,2])
-        5  => enc_i(98, 1, "011", 5, OP_VEC0),                -- vslli.32 v5, v1, 2  (3*32+2 -> [20,20,20,20])
-        6  => enc_r("0000011", 4, 3, "001", 6, OP_VEC0),      -- vsll.32  v6, v3, v4 ([32,32,32,32])
-        7  => enc_i(97, 6, "111", 7, OP_VEC0),                -- vsrli.32 v7, v6, 1  (3*32+1 -> [16,16,16,16])
-        8  => enc_r("0000011", 2, 6, "101", 8, OP_VEC0),      -- vsrl.32  v8, v6, v2 ([4,4,4,4])
+        0  => enc_i(1, 0, '0' & VS_32B, 0, OP_VEC2),          -- vaddi.32 v0, v0, 1  ([1,1,1,1] - v0 writable!)
+        1  => enc_i(4, 0, '0' & VS_32B, 1, OP_VEC2),          -- vaddi.32 v1, v0, 4  ([5,5,5,5] - EX fwd)
+        2  => enc_i(2, 0, '0' & VS_32B, 2, OP_VEC2),          -- vaddi.32 v2, v0, 2  ([3,3,3,3] - MEM fwd)
+        3  => enc_r("00000" & VS_32B, 2, 1, "000", 3, OP_VEC0), -- vadd.32  v3, v1, v2 ([8,8,8,8])
+        4  => enc_r("01000" & VS_32B, 2, 1, "000", 4, OP_VEC0), -- vsub.32  v4, v1, v2 ([2,2,2,2])
+        5  => enc_vshift_i(VS_32B, 2, 1, "011", 5),           -- vslli.32 v5, v1, 2  ([20,20,20,20])
+        6  => enc_r("00000" & VS_32B, 4, 3, "001", 6, OP_VEC0), -- vsll.32  v6, v3, v4 ([32,32,32,32])
+        7  => enc_vshift_i(VS_32B, 1, 6, "111", 7),           -- vsrli.32 v7, v6, 1  ([16,16,16,16])
+        8  => enc_r("00000" & VS_32B, 2, 6, "101", 8, OP_VEC0), -- vsrl.32  v8, v6, v2 ([4,4,4,4])
         9  => enc_u(1, 9, OP_VEC1),                           -- vauipc   v9, 1      ([0x1024,...], PC=36)
-        -- Coexistencia com pipeline escalar RV32I + load-use + pausa
+        -- Coexistencia com pipeline escalar RV32I + load-use + pausa + vaddi legado
         10 => enc_i(10, 0, "000", 1, OP_IMM),                 -- addi x1, x0, 10
         11 => enc_i(7,  0, "000", 2, OP_IMM),                 -- addi x2, x0, 7
         12 => enc_r("0000000", 2, 1, "000", 3, OP_REG),       -- add  x3, x1, x2 (=17)
         13 => enc_s(0,  3, 0, "010", OP_STORE),               -- sw   x3, 0(x0)
         14 => enc_i(0,  0, "010", 4, OP_LOAD),                -- lw   x4, 0(x0) (=17)
         15 => enc_r("0000000", 1, 4, "000", 5, OP_REG),       -- add  x5, x4, x1 (=27, load-use!)
-        16 => enc_i(50, 0, "011", 10, OP_VEC2),               -- vaddi.32 v10, v0, 50 ([51,51,51,51] - pause test)
-        -- Bateria multi-largura AVX na CPU (4, 8 e 16 bits)
-        17 => enc_r("0100011", 0, 0, "000", 11, OP_VEC0),     -- vsub.32  v11, v0, v0   ([0,0,0,0])
+        16 => enc_i(50, 0, '0' & VS_32B, 10, OP_VEC2),        -- vaddi.32 v10, v0, 50 ([51,51,51,51] - pause test)
+        17 => enc_i(7, 10, "010", 10, OP_VEC0),               -- vaddi legado (custom-0, funct3=010 -> [58,58,58,58])
+        -- Bateria multi-largura AVX na CPU (4, 8 e 16 bits, incluindo vsll/vsrl tipo-R e valores nao-nulos)
+        18 => enc_r("01000" & VS_32B, 0, 0, "000", 11, OP_VEC0), -- vsub.32  v11, v0, v0   ([0,0,0,0])
         -- 4 bits (vecSize = "00")
-        18 => enc_i(8,  11, "000", 12, OP_VEC2),              -- vaddi.4  v12, v11, 8   (0x88888888)
-        19 => enc_r("0000000", 12, 12, "000", 13, OP_VEC0),   -- vadd.4   v13, v12, v12 (0x00000000 - wrap-around nibbles)
-        20 => enc_i(1,  11, "000", 14, OP_VEC2),              -- vaddi.4  v14, v11, 1   (0x11111111)
-        21 => enc_r("0100000", 14, 11, "000", 15, OP_VEC0),   -- vsub.4   v15, v11, v14 (0xFFFFFFFF - borrow nibbles)
-        22 => enc_i(1,  12, "011", 16, OP_VEC0),              -- vslli.4  v16, v12, 1   (0x00000000 - sem vazamento)
-        23 => enc_i(1,  14, "111", 17, OP_VEC0),              -- vsrli.4  v17, v14, 1   (0x00000000 - sem vazamento)
+        19 => enc_i(9,  11, '0' & VS_4B, 12, OP_VEC2),        -- vaddi.4  v12, v11, 9   (0x99999999)
+        20 => enc_r("00000" & VS_4B, 12, 12, "000", 13, OP_VEC0), -- vadd.4 v13, v12, v12 (0x22222222 - wrap sem vazar)
+        21 => enc_i(1,  11, '0' & VS_4B, 14, OP_VEC2),        -- vaddi.4  v14, v11, 1   (0x11111111)
+        22 => enc_r("01000" & VS_4B, 14, 11, "000", 15, OP_VEC0), -- vsub.4 v15, v11, v14 (0xFFFFFFFF - borrow nibbles)
+        23 => enc_vshift_i(VS_4B, 1, 12, "011", 16),          -- vslli.4  v16, v12, 1   (0x22222222)
+        24 => enc_r("00000" & VS_4B, 14, 16, "001", 16, OP_VEC0), -- vsll.4 v16, v16, v14 (0x44444444)
+        25 => enc_vshift_i(VS_4B, 1, 12, "111", 17),          -- vsrli.4  v17, v12, 1   (0x44444444)
+        26 => enc_r("00000" & VS_4B, 14, 17, "101", 17, OP_VEC0), -- vsrl.4 v17, v17, v14 (0x22222222)
         -- 8 bits (vecSize = "01")
-        24 => enc_i(-1, 11, "001", 18, OP_VEC2),              -- vaddi.8  v18, v11, -1  (0xFFFFFFFF)
-        25 => enc_i(1,  11, "001", 19, OP_VEC2),              -- vaddi.8  v19, v11, 1   (0x01010101)
-        26 => enc_r("0000001", 19, 18, "000", 20, OP_VEC0),   -- vadd.8   v20, v18, v19 (0x00000000 - wrap-around bytes)
-        27 => enc_r("0100001", 19, 11, "000", 21, OP_VEC0),   -- vsub.8   v21, v11, v19 (0xFFFFFFFF - borrow bytes)
-        28 => enc_i(-128, 11, "001", 22, OP_VEC2),            -- vaddi.8  v22, v11, -128 (0x80808080)
-        29 => enc_i(33, 22, "011", 23, OP_VEC0),              -- vslli.8  v23, v22, 1   (1*32+1 -> 0x00000000)
-        30 => enc_i(33, 19, "111", 24, OP_VEC0),              -- vsrli.8  v24, v19, 1   (1*32+1 -> 0x00000000)
+        27 => enc_i(-1,   11, '0' & VS_8B, 18, OP_VEC2),      -- vaddi.8  v18, v11, -1   (0xFFFFFFFF)
+        28 => enc_i(1,    11, '0' & VS_8B, 19, OP_VEC2),      -- vaddi.8  v19, v11, 1    (0x01010101)
+        29 => enc_r("00000" & VS_8B, 19, 18, "000", 20, OP_VEC0), -- vadd.8 v20, v18, v19  (0x00000000 - wrap bytes)
+        30 => enc_r("01000" & VS_8B, 19, 11, "000", 21, OP_VEC0), -- vsub.8 v21, v11, v19  (0xFFFFFFFF - borrow bytes)
+        31 => enc_i(-127, 11, '0' & VS_8B, 22, OP_VEC2),      -- vaddi.8  v22, v11, -127 (0x81818181)
+        32 => enc_vshift_i(VS_8B, 1, 22, "011", 23),          -- vslli.8  v23, v22, 1    (0x02020202)
+        33 => enc_r("00000" & VS_8B, 19, 23, "001", 23, OP_VEC0), -- vsll.8 v23, v23, v19  (0x04040404)
+        34 => enc_vshift_i(VS_8B, 1, 22, "111", 24),          -- vsrli.8  v24, v22, 1    (0x40404040)
+        35 => enc_r("00000" & VS_8B, 19, 24, "101", 24, OP_VEC0), -- vsrl.8 v24, v24, v19  (0x20202020)
         -- 16 bits (vecSize = "10")
-        31 => enc_i(-16, 11, "010", 25, OP_VEC2),             -- vaddi.16 v25, v11, -16 (0xFFF0FFF0)
-        32 => enc_i(32,  11, "010", 26, OP_VEC2),             -- vaddi.16 v26, v11, 32  (0x00200020)
-        33 => enc_r("0000010", 26, 25, "000", 27, OP_VEC0),   -- vadd.16  v27, v25, v26 (0x00100010 - sem vazamento)
-        34 => enc_i(1,   11, "010", 28, OP_VEC2),             -- vaddi.16 v28, v11, 1   (0x00010001)
-        35 => enc_r("0100010", 28, 11, "000", 29, OP_VEC0),   -- vsub.16  v29, v11, v28 (0xFFFFFFFF - borrow 16b)
-        36 => enc_i(79,  28, "011", 30, OP_VEC0),             -- vslli.16 v30, v28, 15  (2*32+15 -> 0x80008000)
-        37 => enc_i(65,  30, "011", 30, OP_VEC0),             -- vslli.16 v30, v30, 1   (2*32+1  -> 0x00000000)
-        38 => enc_i(65,  28, "111", 31, OP_VEC0),             -- vsrli.16 v31, v28, 1   (2*32+1  -> 0x00000000)
+        36 => enc_i(-16, 11, '0' & VS_16B, 25, OP_VEC2),      -- vaddi.16 v25, v11, -16 (0xFFF0FFF0)
+        37 => enc_i(32,  11, '0' & VS_16B, 26, OP_VEC2),      -- vaddi.16 v26, v11, 32  (0x00200020)
+        38 => enc_r("00000" & VS_16B, 26, 25, "000", 27, OP_VEC0), -- vadd.16 v27, v25, v26 (0x00100010 - sem vazamento)
+        39 => enc_i(1,   11, '0' & VS_16B, 28, OP_VEC2),      -- vaddi.16 v28, v11, 1   (0x00010001)
+        40 => enc_r("01000" & VS_16B, 28, 11, "000", 29, OP_VEC0), -- vsub.16 v29, v11, v28 (0xFFFFFFFF - borrow 16b)
+        41 => enc_vshift_i(VS_16B, 15, 28, "011", 30),        -- vslli.16 v30, v28, 15  (0x80008000)
+        42 => enc_r("00000" & VS_16B, 28, 30, "000", 30, OP_VEC0), -- vadd.16 v30, v30, v28 (0x80018001)
+        43 => enc_vshift_i(VS_16B, 1, 30, "111", 31),         -- vsrli.16 v31, v30, 1   (0x40004000)
+        44 => enc_r("00000" & VS_16B, 28, 31, "101", 31, OP_VEC0), -- vsrl.16 v31, v31, v28 (0x20002000)
+        45 => enc_vshift_i(VS_16B, 1, 30, "011", 30),         -- vslli.16 v30, v30, 1   (0x00020002)
+        46 => enc_r("00000" & VS_16B, 28, 30, "001", 30, OP_VEC0), -- vsll.16 v30, v30, v28 (0x00040004)
+        -- Codificacoes reservadas devem atuar como NOP (nao podem sobrescrever v1 ou v2)
+        47 => enc_i(99, 0, "100", 1, OP_VEC2),                -- funct3[2]=1 em custom-2 (reservado)
+        48 => enc_r("10000" & VS_32B, 2, 1, "000", 2, OP_VEC0), -- funct7[6]=1 em custom-0 (reservado)
+        49 => enc_r("01000" & VS_32B, 2, 1, "101", 2, OP_VEC0), -- vsrl com funct7[5]=1 (reservado)
         others => NOP_INS
     );
 
@@ -177,7 +203,8 @@ begin
             valu_overflow_debug_o => valu_ovf
         );
 
-    imem_data <= IMEM(to_integer(unsigned(imem_addr(7 downto 2))));
+    imem_data <= IMEM(to_integer(unsigned(imem_addr(7 downto 2))))
+                 when unsigned(imem_addr(31 downto 2)) < 64 else NOP_INS;
     dmem_rdata <= dmem(to_integer(unsigned(dmem_addr(7 downto 2))));
 
     process(clk)
@@ -258,8 +285,8 @@ begin
 
         -- Verificacao das 8 instrucoes vetoriais 32 bits (todas as 4 lanes)
         check_vreg(0,  1,    "vaddi.32 + v0 writable");
-        check_vreg(1,  5,    "vaddi.32 + EX fwd");
-        check_vreg(2,  3,    "vaddi.32 + MEM fwd");
+        check_vreg(1,  5,    "vaddi.32 + EX fwd (e protecao contra OP_VADDI reservado)");
+        check_vreg(2,  3,    "vaddi.32 + MEM fwd (e protecao contra OP_VECTOR reservado)");
         check_vreg(3,  8,    "vadd.32");
         check_vreg(4,  2,    "vsub.32");
         check_vreg(5,  20,   "vslli.32");
@@ -267,7 +294,7 @@ begin
         check_vreg(7,  16,   "vsrli.32");
         check_vreg(8,  4,    "vsrl.32");
         check_vreg(9,  4132, "vauipc (0x1024)");
-        check_vreg(10, 51,   "vaddi.32 after pause/resume");
+        check_vreg(10, 58,   "vaddi.32 after pause/resume + legacy custom-0 vaddi");
 
         -- Coexistencia escalar
         check_reg(1, 10, "scalar addi");
@@ -277,30 +304,30 @@ begin
         check_reg(5, 27, "scalar load-use + add");
         assert stall_cnt >= 1 report "FAIL scalar load-use stall in SIMD CPU" severity failure;
 
-        -- Verificacao multi-largura AVX (4, 8 e 16 bits)
+        -- Verificacao multi-largura AVX (4, 8 e 16 bits, incluindo shifts R-type e resultados nao-nulos)
         check_vreg_hex(11, x"00000000", "vsub.32 zero base");
-        check_vreg_hex(12, x"88888888", "vaddi.4");
-        check_vreg_hex(13, x"00000000", "vadd.4 wrap-around");
+        check_vreg_hex(12, x"99999999", "vaddi.4");
+        check_vreg_hex(13, x"22222222", "vadd.4 wrap-around sem vazamento");
         check_vreg_hex(14, x"11111111", "vaddi.4 1");
         check_vreg_hex(15, x"FFFFFFFF", "vsub.4 borrow");
-        check_vreg_hex(16, x"00000000", "vslli.4 isolation");
-        check_vreg_hex(17, x"00000000", "vsrli.4 isolation");
+        check_vreg_hex(16, x"44444444", "vslli.4 + vsll.4 isolation");
+        check_vreg_hex(17, x"22222222", "vsrli.4 + vsrl.4 isolation");
 
         check_vreg_hex(18, x"FFFFFFFF", "vaddi.8 -1");
         check_vreg_hex(19, x"01010101", "vaddi.8 1");
         check_vreg_hex(20, x"00000000", "vadd.8 wrap-around");
         check_vreg_hex(21, x"FFFFFFFF", "vsub.8 borrow");
-        check_vreg_hex(22, x"80808080", "vaddi.8 0x80");
-        check_vreg_hex(23, x"00000000", "vslli.8 isolation");
-        check_vreg_hex(24, x"00000000", "vsrli.8 isolation");
+        check_vreg_hex(22, x"81818181", "vaddi.8 -127");
+        check_vreg_hex(23, x"04040404", "vslli.8 + vsll.8 isolation");
+        check_vreg_hex(24, x"20202020", "vsrli.8 + vsrl.8 isolation");
 
         check_vreg_hex(25, x"FFF0FFF0", "vaddi.16 -16");
         check_vreg_hex(26, x"00200020", "vaddi.16 32");
         check_vreg_hex(27, x"00100010", "vadd.16 isolation");
         check_vreg_hex(28, x"00010001", "vaddi.16 1");
         check_vreg_hex(29, x"FFFFFFFF", "vsub.16 borrow");
-        check_vreg_hex(30, x"00000000", "vslli.16 isolation");
-        check_vreg_hex(31, x"00000000", "vsrli.16 isolation");
+        check_vreg_hex(30, x"00040004", "vslli.16 + vsll.16 isolation");
+        check_vreg_hex(31, x"20002000", "vsrli.16 + vsrl.16 isolation");
 
         report "PASS_SIMD: All 8 vector instructions across 4/8/16/32-bit AVX widths, v0 writability, " &
                "vector forwarding, scalar RV32I coexistence (stalls=" & integer'image(stall_cnt) &

@@ -101,30 +101,53 @@ begin
         wait for 10 ns;
         assert vres = x"0000FFFF" & x"0000FFFF" & x"0000FFFF" & x"0000FFFF"
             report "FAIL SUB16 borrow isolation" severity failure;
+        assert vcarry = "1111" and vovf = "0000"
+            report "FAIL SUB16 MSB subelement flags" severity failure;
 
-        -- SLL/SRL 16b: fronteira de 16 bits
+        -- SLL/SRL 16b: fronteira de 16 bits (casos zero e nao-nulos + shifts heterogeneos)
         va   <= x"80008000" & x"80008000" & x"80008000" & x"80008000";
         vb   <= x"00010001" & x"00010001" & x"00010001" & x"00010001";
         ctrl <= "0101";
         wait for 10 ns;
-        assert vres = (127 downto 0 => '0') report "FAIL SLL16 isolation" severity failure;
+        assert vres = (127 downto 0 => '0') report "FAIL SLL16 boundary zero" severity failure;
 
         va   <= x"00010001" & x"00010001" & x"00010001" & x"00010001";
         ctrl <= "0110";
         wait for 10 ns;
-        assert vres = (127 downto 0 => '0') report "FAIL SRL16 isolation" severity failure;
+        assert vres = (127 downto 0 => '0') report "FAIL SRL16 boundary zero" severity failure;
+
+        va   <= x"80018001" & x"80018001" & x"80018001" & x"80018001";
+        vb   <= x"00010001" & x"00010001" & x"00010001" & x"00010001";
+        ctrl <= "0101";
+        wait for 10 ns;
+        assert vres = x"00020002" & x"00020002" & x"00020002" & x"00020002"
+            report "FAIL SLL16 non-zero isolation" severity failure;
+
+        ctrl <= "0110";
+        wait for 10 ns;
+        assert vres = x"40004000" & x"40004000" & x"40004000" & x"40004000"
+            report "FAIL SRL16 non-zero isolation" severity failure;
+
+        va   <= x"00010001" & x"00010001" & x"00010001" & x"00010001";
+        vb   <= x"00040001" & x"00040001" & x"00040001" & x"00040001";
+        ctrl <= "0101";
+        wait for 10 ns;
+        assert vres = x"00100002" & x"00100002" & x"00100002" & x"00100002"
+            report "FAIL SLL16 per-element shamt" severity failure;
 
         -- =====================================================================
         -- MODO 8 BITS (vec_size = "01")
         -- =====================================================================
         vec_size <= "01";
 
-        -- ADD 8b: 0xFFFFFFFF + 0x01010101 = 0x00000000
+        -- ADD 8b: 0xFFFFFFFF + 0x01010101 = 0x00000000 (carry no subelemento MSB = 1)
         va   <= (others => '1');
         vb   <= x"01010101" & x"01010101" & x"01010101" & x"01010101";
         ctrl <= "0000";
         wait for 10 ns;
         assert vres = (127 downto 0 => '0') report "FAIL ADD8 wrap-around" severity failure;
+        assert vcarry = "1111" and vovf = "0000"
+            report "FAIL ADD8 MSB subelement flags" severity failure;
 
         -- SUB 8b: 0x00000000 - 0x00000001 = 0x000000FF
         va   <= (others => '0');
@@ -134,29 +157,50 @@ begin
         assert vres = x"000000FF" & x"000000FF" & x"000000FF" & x"000000FF"
             report "FAIL SUB8 borrow isolation" severity failure;
 
-        -- SLL/SRL 8b: fronteira de 8 bits
+        -- SLL/SRL 8b: fronteira de 8 bits (casos zero e nao-nulos + shifts heterogeneos)
         va   <= x"80808080" & x"80808080" & x"80808080" & x"80808080";
         vb   <= x"01010101" & x"01010101" & x"01010101" & x"01010101";
         ctrl <= "0101";
         wait for 10 ns;
-        assert vres = (127 downto 0 => '0') report "FAIL SLL8 isolation" severity failure;
+        assert vres = (127 downto 0 => '0') report "FAIL SLL8 boundary zero" severity failure;
 
         va   <= x"01010101" & x"01010101" & x"01010101" & x"01010101";
         ctrl <= "0110";
         wait for 10 ns;
-        assert vres = (127 downto 0 => '0') report "FAIL SRL8 isolation" severity failure;
+        assert vres = (127 downto 0 => '0') report "FAIL SRL8 boundary zero" severity failure;
+
+        va   <= x"81818181" & x"81818181" & x"81818181" & x"81818181";
+        vb   <= x"01010101" & x"01010101" & x"01010101" & x"01010101";
+        ctrl <= "0101";
+        wait for 10 ns;
+        assert vres = x"02020202" & x"02020202" & x"02020202" & x"02020202"
+            report "FAIL SLL8 non-zero isolation" severity failure;
+
+        ctrl <= "0110";
+        wait for 10 ns;
+        assert vres = x"40404040" & x"40404040" & x"40404040" & x"40404040"
+            report "FAIL SRL8 non-zero isolation" severity failure;
+
+        va   <= x"01010101" & x"01010101" & x"01010101" & x"01010101";
+        vb   <= x"03020100" & x"03020100" & x"03020100" & x"03020100";
+        ctrl <= "0101";
+        wait for 10 ns;
+        assert vres = x"08040201" & x"08040201" & x"08040201" & x"08040201"
+            report "FAIL SLL8 per-element shamt" severity failure;
 
         -- =====================================================================
         -- MODO 4 BITS (vec_size = "00")
         -- =====================================================================
         vec_size <= "00";
 
-        -- ADD 4b: 0x88888888 + 0x88888888 = 0x00000000
+        -- ADD 4b: 0x88888888 + 0x88888888 = 0x00000000 (-8 + -8 => C=1, V=1 no nibble MSB)
         va   <= x"88888888" & x"88888888" & x"88888888" & x"88888888";
         vb   <= x"88888888" & x"88888888" & x"88888888" & x"88888888";
         ctrl <= "0000";
         wait for 10 ns;
         assert vres = (127 downto 0 => '0') report "FAIL ADD4 wrap-around" severity failure;
+        assert vcarry = "1111" and vovf = "1111"
+            report "FAIL ADD4 MSB subelement flags" severity failure;
 
         -- SUB 4b: 0x00000000 - 0x00000001 = 0x0000000F
         va   <= (others => '0');
@@ -166,17 +210,36 @@ begin
         assert vres = x"0000000F" & x"0000000F" & x"0000000F" & x"0000000F"
             report "FAIL SUB4 borrow isolation" severity failure;
 
-        -- SLL/SRL 4b: fronteira de 4 bits
+        -- SLL/SRL 4b: fronteira de 4 bits (casos zero e nao-nulos + shifts heterogeneos)
         va   <= x"88888888" & x"88888888" & x"88888888" & x"88888888";
         vb   <= x"11111111" & x"11111111" & x"11111111" & x"11111111";
         ctrl <= "0101";
         wait for 10 ns;
-        assert vres = (127 downto 0 => '0') report "FAIL SLL4 isolation" severity failure;
+        assert vres = (127 downto 0 => '0') report "FAIL SLL4 boundary zero" severity failure;
 
         va   <= x"11111111" & x"11111111" & x"11111111" & x"11111111";
         ctrl <= "0110";
         wait for 10 ns;
-        assert vres = (127 downto 0 => '0') report "FAIL SRL4 isolation" severity failure;
+        assert vres = (127 downto 0 => '0') report "FAIL SRL4 boundary zero" severity failure;
+
+        va   <= x"99999999" & x"99999999" & x"99999999" & x"99999999";
+        vb   <= x"11111111" & x"11111111" & x"11111111" & x"11111111";
+        ctrl <= "0101";
+        wait for 10 ns;
+        assert vres = x"22222222" & x"22222222" & x"22222222" & x"22222222"
+            report "FAIL SLL4 non-zero isolation" severity failure;
+
+        ctrl <= "0110";
+        wait for 10 ns;
+        assert vres = x"44444444" & x"44444444" & x"44444444" & x"44444444"
+            report "FAIL SRL4 non-zero isolation" severity failure;
+
+        va   <= x"11111111" & x"11111111" & x"11111111" & x"11111111";
+        vb   <= x"32103210" & x"32103210" & x"32103210" & x"32103210";
+        ctrl <= "0101";
+        wait for 10 ns;
+        assert vres = x"84218421" & x"84218421" & x"84218421" & x"84218421"
+            report "FAIL SLL4 per-element shamt" severity failure;
 
         report "PASS_VALU_ISOLATION: CLA 4-lane ADD/SUB carry/overflow and 4/8/16/32-bit boundary isolation VERIFIED!" severity note;
         wait;
