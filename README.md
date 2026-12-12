@@ -38,10 +38,11 @@ ghdl -r --std=08 --ieee=synopsys tb_vector_adder
 # 2. CPU Básica (21 instruções RV32I + hazards + pausa + carga assíncrona IMEM/DMEM + benchmark)
 cd ..\Trabalho_RiscV_Digital_Basic
 .\compile_vhdl.bat
-ghdl -a --std=08 --ieee=synopsys riscv_cpu.vhd tb_riscv_basic.vhd tb_bench_scalar.vhd tb_mem_load_async.vhd
+ghdl -a --std=08 --ieee=synopsys riscv_cpu.vhd tb_riscv_basic.vhd tb_bench_scalar.vhd tb_mem_load_async.vhd tb_alu_flags.vhd
 ghdl -r --std=08 --ieee=synopsys tb_riscv_basic
 ghdl -r --std=08 --ieee=synopsys tb_bench_scalar
 ghdl -r --std=08 --ieee=synopsys tb_mem_load_async
+ghdl -r --std=08 --ieee=synopsys tb_alu_flags
 
 # 3. CPU Vetorial SIMD (8 instruções vetoriais + isolamento 4 lanes + carga assíncrona + benchmark + assembler)
 cd ..\Trabalho_RiscV_Digital_SIMD
