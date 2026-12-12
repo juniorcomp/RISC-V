@@ -72,6 +72,16 @@ begin
         assert res = x"00000000" and z = '1' and c = '1' and ovf = '0'
             report "FAIL SUB 10-10" severity failure;
 
+        -- SUB zero menos zero: 0 - 0 = 0 (Z=1, C=1, V=0)
+        a <= x"00000000"; b <= x"00000000"; ctrl <= ALU_SUB; wait for 10 ns;
+        assert res = x"00000000" and z = '1' and c = '1' and ovf = '0'
+            report "FAIL SUB 0-0" severity failure;
+
+        -- SUB negacao de INT_MIN: 0 - 0x80000000 = 0x80000000 (Z=0, C=0, V=1)
+        a <= x"00000000"; b <= x"80000000"; ctrl <= ALU_SUB; wait for 10 ns;
+        assert res = x"80000000" and z = '0' and c = '0' and ovf = '1'
+            report "FAIL SUB 0-INT_MIN" severity failure;
+
         -- Operacoes logicas/shift/PASS_B devem manter C=0 e V=0
         a <= x"FFFFFFFF"; b <= x"00000001";
         ctrl <= ALU_AND; wait for 10 ns; assert c = '0' and ovf = '0' report "FAIL AND flags" severity failure;

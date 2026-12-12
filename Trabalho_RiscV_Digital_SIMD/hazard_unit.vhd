@@ -48,7 +48,7 @@ begin
     control_hazard <= branch_taken_i or jump_i;
 
     -- Geração dos sinais de stall e flush
-    P_HAZARD_CONTROL : process(load_use_hazard, control_hazard, branch_taken_i, jump_i)
+    P_HAZARD_CONTROL : process(load_use_hazard, control_hazard)
     begin
         -- Valores padrão
         stall_if_o    <= '0';
