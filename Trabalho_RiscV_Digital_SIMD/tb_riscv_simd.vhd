@@ -161,6 +161,9 @@ architecture sim of tb_riscv_simd is
         47 => enc_i(99, 0, "100", 1, OP_VEC2),                -- funct3[2]=1 em custom-2 (reservado)
         48 => enc_r("10000" & VS_32B, 2, 1, "000", 2, OP_VEC0), -- funct7[6]=1 em custom-0 (reservado)
         49 => enc_r("01000" & VS_32B, 2, 1, "101", 2, OP_VEC0), -- vsrl com funct7[5]=1 (reservado)
+        -- Teste anti-falso load-use stall: lw x6 em EX seguido por vaddi.32 v11, v6, -1 em ID (rs1=6 coincide numericamente com x6)
+        50 => enc_i(0, 0, "010", 6, OP_LOAD),                   -- lw x6, 0(x0) (=17)
+        51 => enc_i(-1, 6, '0' & VS_32B, 11, OP_VEC2),          -- vaddi.32 v11, v6, -1 (=32-1=31=0x1F, sem stall)
         others => NOP_INS
     );
 
@@ -264,7 +267,7 @@ begin
         wait for 2 * CLK_PERIOD;
         reset <= '0';
 
-        for cyc in 1 to 65 loop
+        for cyc in 1 to 70 loop
             wait until rising_edge(clk);
             wait for 1 ns;
             if hazard_stall = '1' then stall_cnt := stall_cnt + 1; end if;
@@ -302,10 +305,13 @@ begin
         check_reg(3, 17, "scalar add");
         check_reg(4, 17, "scalar lw");
         check_reg(5, 27, "scalar load-use + add");
-        assert stall_cnt >= 1 report "FAIL scalar load-use stall in SIMD CPU" severity failure;
+        check_reg(6, 17, "scalar lw before vector op");
+        assert stall_cnt = 1
+            report "FAIL expected exact stall_cnt=1 (got " & integer'image(stall_cnt) & ")"
+            severity failure;
 
         -- Verificacao multi-largura AVX (4, 8 e 16 bits, incluindo shifts R-type e resultados nao-nulos)
-        check_vreg_hex(11, x"00000000", "vsub.32 zero base");
+        check_vreg_hex(11, x"0000001F", "vaddi.32 after lw x6 without false stall");
         check_vreg_hex(12, x"99999999", "vaddi.4");
         check_vreg_hex(13, x"22222222", "vadd.4 wrap-around sem vazamento");
         check_vreg_hex(14, x"11111111", "vaddi.4 1");

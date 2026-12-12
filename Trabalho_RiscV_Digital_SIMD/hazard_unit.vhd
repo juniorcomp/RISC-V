@@ -11,6 +11,7 @@ entity hazard_unit is
         -- Do estágio ID (instrução sendo decodificada)
         rs1_id_i       : in  std_logic_vector(4 downto 0);
         rs2_id_i       : in  std_logic_vector(4 downto 0);
+        is_vector_id_i : in  std_logic := '0';            -- Instrução em ID é vetorial
         -- Do estágio EX
         rd_ex_i        : in  std_logic_vector(4 downto 0);
         mem_read_ex_i  : in  std_logic;                     -- Load está no EX
@@ -34,10 +35,11 @@ architecture rtl of hazard_unit is
 
 begin
 
-    -- Detecção de Load-Use Hazard
-    -- Ocorre quando uma instrução de load está no EX e a instrução no ID
-    -- precisa do resultado desse load (dependência de dados)
-    load_use_hazard <= '1' when (mem_read_ex_i = '1') and (rd_ex_i /= "00000") and
+    -- Detecção de Load-Use Hazard (apenas para instrução escalar em ID)
+    -- Ocorre quando um load escalar está no EX e a instrução escalar no ID
+    -- precisa do resultado desse load; instruções vetoriais lêem v0..v31.
+    load_use_hazard <= '1' when (is_vector_id_i = '0') and (mem_read_ex_i = '1') and
+                                (rd_ex_i /= "00000") and
                                 ((rd_ex_i = rs1_id_i) or (rd_ex_i = rs2_id_i))
                        else '0';
 
@@ -46,7 +48,7 @@ begin
     control_hazard <= branch_taken_i or jump_i;
 
     -- Geração dos sinais de stall e flush
-    P_HAZARD_CONTROL : process(load_use_hazard, control_hazard, branch_taken_i, jump_i)
+    P_HAZARD_CONTROL : process(load_use_hazard, control_hazard)
     begin
         -- Valores padrão
         stall_if_o    <= '0';
