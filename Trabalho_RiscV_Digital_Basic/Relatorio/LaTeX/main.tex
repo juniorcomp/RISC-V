@@ -199,7 +199,7 @@ A CPU trata os três tipos clássicos de conflitos de pipeline~\cite{patterson20
 \end{enumerate}
 
 \subsection*{3.2 Reset Assíncrono e Preservação de Estado (\texttt{load\_enable\_i})}
-O sinal \texttt{reset\_i} atua de forma assíncrona em nível alto com prioridade sobre a pausa. Quando \texttt{load\_enable\_i = '1'} (carga externa de ROM/RAM no circuito Digital), \texttt{PC} e todos os registradores de pipeline mantêm seu conteúdo atual, e as escritas na RAM e no banco de registradores ficam bloqueadas por:
+O sinal \texttt{reset\_i} atua de forma assíncrona em nível alto com prioridade sobre a pausa. Quando \texttt{load\_enable\_i = '1'} (carga externa de \texttt{IMEM}/\texttt{DMEM} no circuito Digital), \texttt{PC} e todos os registradores de pipeline mantêm seu conteúdo atual, e as escritas na RAM e no banco de registradores ficam bloqueadas por:
 \begin{quote}\small\ttfamily
 regfile\_we <= wb\_reg\_write and (not load\_enable\_i);\\
 dmem\_we\_o  <= mem\_mem\_write and (not load\_enable\_i);
@@ -213,11 +213,11 @@ Todo o projeto foi organizado no repositório principal da disciplina (\url{http
 
 % ==================== SEÇÃO 4 ====================
 \section*{\color{pescblue}4. Validação Funcional em GHDL}
-Todos os 10 módulos VHDL foram analisados com \textbf{GHDL~6.1.0}~\cite{ghdl} (\texttt{--std=08 --ieee=synopsys}) sem erros e validados pelos \emph{testbenches} autoverificáveis \texttt{tb\_riscv\_basic.vhd} (todas as 21 instruções RV32I, \emph{hazards} e controles, aprovado com \texttt{PASS\_BASIC} em 632~ns) e \texttt{tb\_mem\_load\_async.vhd} (carga assíncrona inicial e recarga em tempo de execução da \texttt{IMEM} e \texttt{DMEM} via duas instâncias de \texttt{mem\_load\_mux.vhd} durante \texttt{load\_enable\_i = '1'}, aprovado com \texttt{PASS\_MEM\_LOAD\_BASIC} em 332~ns). A Tabela~\ref{tab:sim_basic} resume os cenários verificados.
+Todos os 10 módulos VHDL foram analisados com \textbf{GHDL~6.1.0}~\cite{ghdl} (\texttt{--std=08 --ieee=synopsys}) sem erros e validados pelos \emph{testbenches} autoverificáveis \texttt{tb\_riscv\_basic.vhd} (todas as 21 instruções RV32I, \emph{hazards} e controles, aprovado com \texttt{PASS\_BASIC} em 632~ns) e \texttt{tb\_mem\_load\_async.vhd} (carga assíncrona inicial e recarga com instruções em voo da \texttt{IMEM} e \texttt{DMEM} via duas instâncias de \texttt{mem\_load\_mux.vhd} durante \texttt{load\_enable\_i = '1'}, além de bloqueio de escrita externa com \texttt{load\_enable\_i = '0'}, aprovado com \texttt{PASS\_MEM\_LOAD\_BASIC} em 324~ns). A Tabela~\ref{tab:sim_basic} resume os cenários verificados.
 
 \begin{table}[H]
 \centering
-\caption{Resultados observados na simulação automatizada em GHDL~6.0.0 (\texttt{tb\_riscv\_basic.vhd}).}
+\caption{Resultados observados na simulação automatizada em GHDL~6.1.0 (\texttt{tb\_riscv\_basic.vhd}).}
 \label{tab:sim_basic}
 {\small\renewcommand{\arraystretch}{1.18}
 \begin{tabularx}{\textwidth}{@{}L{4.5cm}L{6.2cm}Y@{}}
@@ -236,11 +236,11 @@ Reset e pausa (\texttt{load\_enable}) & \texttt{load\_enable\_i = '1'} por 4 cic
 \end{table}
 
 \subsection*{4.1 Rastreamento Ciclo a Ciclo de Hazards e Benchmark de Laço}
-A Tabela~\ref{tab:trace_basic} reproduz o traço real extraído do GHDL~6.0.0 entre os ciclos~18 e~25 de \texttt{tb\_riscv\_basic.vhd}, comprovando visualmente o funcionamento interno do pipeline: no ciclo~19, \texttt{lw} em \texttt{EX} (\texttt{PC=68}) seguido de \texttt{add} em \texttt{ID} (\texttt{PC=72}) aciona \texttt{STALL='1'}, congelando \texttt{IF}/\texttt{ID} no ciclo~20 e inserindo uma bolha (\texttt{EX\_PC=0}) para que, no ciclo~21, o \texttt{add} receba o dado via \emph{forwarding} (\texttt{ALU=16}). No ciclo~23, o desvio \texttt{beq} tomado (\texttt{PC=80}) dispara \texttt{FLUSH='1'}, zerando \texttt{ID}/\texttt{EX} no ciclo~24 e redirecionando a busca para o alvo \texttt{PC=88}.
+A Tabela~\ref{tab:trace_basic} reproduz o traço real extraído do GHDL~6.1.0 entre os ciclos~18 e~25 de \texttt{tb\_riscv\_basic.vhd}, comprovando visualmente o funcionamento interno do pipeline: no ciclo~19, \texttt{lw} em \texttt{EX} (\texttt{PC=68}) seguido de \texttt{add} em \texttt{ID} (\texttt{PC=72}) aciona \texttt{STALL='1'}, congelando \texttt{IF}/\texttt{ID} no ciclo~20 e inserindo uma bolha (\texttt{EX\_PC=0}) para que, no ciclo~21, o \texttt{add} receba o dado via \emph{forwarding} (\texttt{ALU=16}). No ciclo~23, o desvio \texttt{beq} tomado (\texttt{PC=80}) dispara \texttt{FLUSH='1'}, zerando \texttt{ID}/\texttt{EX} no ciclo~24 e redirecionando a busca para o alvo \texttt{PC=88}.
 
 \begin{table}[H]
 \centering
-\caption{Traço real ciclo a ciclo extraído de \texttt{tb\_riscv\_basic.vhd} no GHDL~6.0.0 (janela de \emph{load-use stall} e \emph{branch flush}).}
+\caption{Traço real ciclo a ciclo extraído de \texttt{tb\_riscv\_basic.vhd} no GHDL~6.1.0 (janela de \emph{load-use stall} e \emph{branch flush}).}
 \label{tab:trace_basic}
 {\footnotesize\renewcommand{\arraystretch}{1.15}
 \begin{tabularx}{\textwidth}{@{}C{1.1cm}C{1.4cm}C{1.4cm}C{1.4cm}C{1.4cm}C{1.2cm}C{1.2cm}Y@{}}
@@ -263,7 +263,7 @@ Adicionalmente, o \emph{testbench} \texttt{tb\_bench\_scalar.vhd} avaliou um la�
 
 % ==================== SEÇÃO 5 ====================
 \section*{\color{pescblue}5. Conclusão}
-A CPU RISC-V básica de cinco estágios foi projetada integralmente em VHDL modular, seguindo a microarquitetura de referência da disciplina e atendendo a todos os requisitos de ISA (21 instruções RV32I), memórias separadas, observabilidade de estados internos, \texttt{reset} assíncrono e pausa para carga externa. A simulação exaustiva em GHDL~6.0.0 não apenas comprovou o funcionamento correto de cada instrução e mecanismo de controle, mas também permitiu detectar e corrigir o \emph{bypass} interno WB$\to$ID no banco de registradores, assegurando robustez para a extensão vetorial SIMD desenvolvida na etapa seguinte.
+A CPU RISC-V básica de cinco estágios foi projetada integralmente em VHDL modular, seguindo a microarquitetura de referência da disciplina e atendendo a todos os requisitos de ISA (21 instruções RV32I), memórias separadas, observabilidade de estados internos, \texttt{reset} assíncrono e pausa para carga externa. A simulação exaustiva em GHDL~6.1.0 não apenas comprovou o funcionamento correto de cada instrução e mecanismo de controle, mas também permitiu detectar e corrigir o \emph{bypass} interno WB$\to$ID no banco de registradores, assegurando robustez para a extensão vetorial SIMD desenvolvida na etapa seguinte.
 
 % ==================== REFERÊNCIAS ====================
 \begin{thebibliography}{9}
@@ -277,7 +277,7 @@ WATERMAN, A.; ASANOVI\'C, K. (Eds.). \emph{The RISC-V Instruction Set Manual, Vo
 NEEMANN, H. \emph{Digital -- A digital logic designer and circuit simulator}. Disponível em: \url{https://github.com/hneemann/Digital}. Acesso em: dez. 2026.
 
 \bibitem{ghdl}
-GINGOLD, T. et al. \emph{GHDL -- Open-source simulator for VHDL (Version 6.0.0)}. Disponível em: \url{https://github.com/ghdl/ghdl}. Acesso em: dez. 2026.
+GINGOLD, T. et al. \emph{GHDL -- Open-source simulator for VHDL (Version 6.1.0)}. Disponível em: \url{https://github.com/ghdl/ghdl}. Acesso em: dez. 2026.
 \end{thebibliography}
 
 \end{document}
