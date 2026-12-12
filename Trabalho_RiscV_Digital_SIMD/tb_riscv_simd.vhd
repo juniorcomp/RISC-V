@@ -44,7 +44,8 @@ architecture sim of tb_riscv_simd is
     signal valu_carry   : std_logic_vector(3 downto 0);
     signal valu_ovf     : std_logic_vector(3 downto 0);
 
-    type mem_t is array (0 to 63) of std_logic_vector(31 downto 0);
+    type imem_t is array (0 to 127) of std_logic_vector(31 downto 0);
+    type dmem_t is array (0 to 63) of std_logic_vector(31 downto 0);
 
     function enc_r(f7 : std_logic_vector(6 downto 0); rs2, rs1 : integer;
                    f3 : std_logic_vector(2 downto 0); rd : integer;
@@ -73,6 +74,16 @@ architecture sim of tb_riscv_simd is
                std_logic_vector(to_unsigned(rs1, 5)) & f3 & v(4 downto 0) & op;
     end function;
 
+    function enc_b(imm : integer; rs2, rs1 : integer;
+                   f3 : std_logic_vector(2 downto 0);
+                   op : std_logic_vector(6 downto 0)) return std_logic_vector is
+        variable v : std_logic_vector(12 downto 0);
+    begin
+        v := std_logic_vector(to_signed(imm, 13));
+        return v(12) & v(10 downto 5) & std_logic_vector(to_unsigned(rs2, 5)) &
+               std_logic_vector(to_unsigned(rs1, 5)) & f3 & v(4 downto 1) & v(11) & op;
+    end function;
+
     function enc_u(imm20 : integer; rd : integer;
                    op : std_logic_vector(6 downto 0)) return std_logic_vector is
     begin
@@ -80,10 +91,24 @@ architecture sim of tb_riscv_simd is
                std_logic_vector(to_unsigned(rd, 5)) & op;
     end function;
 
+    function enc_j(imm : integer; rd : integer;
+                   op : std_logic_vector(6 downto 0)) return std_logic_vector is
+        variable v : std_logic_vector(20 downto 0);
+    begin
+        v := std_logic_vector(to_signed(imm, 21));
+        return v(20) & v(10 downto 1) & v(11) & v(19 downto 12) &
+               std_logic_vector(to_unsigned(rd, 5)) & op;
+    end function;
+
     constant OP_REG   : std_logic_vector(6 downto 0) := "0110011";
     constant OP_IMM   : std_logic_vector(6 downto 0) := "0010011";
     constant OP_LOAD  : std_logic_vector(6 downto 0) := "0000011";
     constant OP_STORE : std_logic_vector(6 downto 0) := "0100011";
+    constant OP_BR    : std_logic_vector(6 downto 0) := "1100011";
+    constant OP_LUI   : std_logic_vector(6 downto 0) := "0110111";
+    constant OP_AUIPC : std_logic_vector(6 downto 0) := "0010111";
+    constant OP_JAL   : std_logic_vector(6 downto 0) := "1101111";
+    constant OP_JALR  : std_logic_vector(6 downto 0) := "1100111";
     constant OP_VEC0  : std_logic_vector(6 downto 0) := "0001011"; -- custom-0 (vadd/vsub/vsll/vsrl/vslli/vsrli)
     constant OP_VEC1  : std_logic_vector(6 downto 0) := "0101011"; -- custom-1 (vauipc)
     constant OP_VEC2  : std_logic_vector(6 downto 0) := "1011011"; -- custom-2 (vaddi.<w>)
@@ -103,7 +128,7 @@ architecture sim of tb_riscv_simd is
                std_logic_vector(to_unsigned(rd, 5)) & OP_VEC0;
     end function;
 
-    constant IMEM : mem_t := (
+    constant IMEM : imem_t := (
         -- 8 instrucoes vetoriais (32 bits, vecSize="11") + forwarding + v0 gravavel
         0  => enc_i(1, 0, '0' & VS_32B, 0, OP_VEC2),          -- vaddi.32 v0, v0, 1  ([1,1,1,1] - v0 writable!)
         1  => enc_i(4, 0, '0' & VS_32B, 1, OP_VEC2),          -- vaddi.32 v1, v0, 4  ([5,5,5,5] - EX fwd)
@@ -164,10 +189,43 @@ architecture sim of tb_riscv_simd is
         -- Teste anti-falso load-use stall: lw x6 em EX seguido por vaddi.32 v11, v6, -1 em ID (rs1=6 coincide numericamente com x6)
         50 => enc_i(0, 0, "010", 6, OP_LOAD),                   -- lw x6, 0(x0) (=17)
         51 => enc_i(-1, 6, '0' & VS_32B, 11, OP_VEC2),          -- vaddi.32 v11, v6, -1 (=32-1=31=0x1F, sem stall)
+        -- Regressao completa das demais instrucoes RV32I + flush de instrucoes vetoriais especulativas
+        52 => enc_r("0100000", 2, 1, "000", 7, OP_REG),         -- sub   x7, x1, x2 (=3)
+        53 => enc_r("0000000", 2, 1, "111", 8, OP_REG),         -- and   x8, x1, x2 (=2)
+        54 => enc_i(6,   1, "111",  9, OP_IMM),                 -- andi  x9, x1, 6  (=2)
+        55 => enc_r("0000000", 2, 1, "110", 10, OP_REG),        -- or    x10, x1, x2 (=15)
+        56 => enc_i(8,   2, "110", 11, OP_IMM),                 -- ori   x11, x2, 8  (=15)
+        57 => enc_r("0000000", 2, 1, "100", 12, OP_REG),        -- xor   x12, x1, x2 (=13)
+        58 => enc_i(15,  1, "100", 13, OP_IMM),                 -- xori  x13, x1, 15 (=5)
+        59 => enc_r("0000000", 7, 7, "001", 14, OP_REG),        -- sll   x14, x7, x7 (=24)
+        60 => enc_i(2,   1, "001", 15, OP_IMM),                 -- slli  x15, x1, 2  (=40)
+        61 => enc_r("0000000", 7, 15, "101", 16, OP_REG),       -- srl   x16, x15, x7 (=5)
+        62 => enc_i(1,  15, "101", 17, OP_IMM),                 -- srli  x17, x15, 1  (=20)
+        63 => enc_u(1,  18, OP_LUI),                            -- lui   x18, 1 (=0x1000 = 4096)
+        64 => enc_u(1,  19, OP_AUIPC),                          -- auipc x19, 1 (=0x1100 = 4352, PC=256)
+        65 => enc_b(12,  2, 1, "000", OP_BR),                   -- beq   x1, x2, +12 (not taken)
+        66 => enc_i(55,  0, "000", 20, OP_IMM),                 -- addi  x20, x0, 55 (=55)
+        67 => enc_b(12,  4, 3, "000", OP_BR),                   -- beq   x3, x4, +12 (taken -> PC=280 / idx 70)
+        68 => enc_i(99,  0, '0' & VS_32B, 1, OP_VEC2),          -- FLUSHED (ID->EX): vaddi.32 v1, v0, 99 (v1 stays 5)
+        69 => enc_i(99,  0, "000", 21, OP_IMM),                 -- FLUSHED (IF->ID): addi x21, x0, 99 (x21 stays 0)
+        70 => enc_b(12,  4, 3, "001", OP_BR),                   -- bne   x3, x4, +12 (not taken)
+        71 => enc_i(66,  0, "000", 22, OP_IMM),                 -- addi  x22, x0, 66 (=66)
+        72 => enc_b(12,  2, 1, "001", OP_BR),                   -- bne   x1, x2, +12 (taken -> PC=300 / idx 75)
+        73 => enc_i(88,  0, '0' & VS_32B, 2, OP_VEC2),          -- FLUSHED (ID->EX): vaddi.32 v2, v0, 88 (v2 stays 3)
+        74 => enc_i(77,  0, '0' & VS_32B, 3, OP_VEC2),          -- FLUSHED (IF->ID): vaddi.32 v3, v0, 77 (v3 stays 8)
+        75 => enc_j(12, 23, OP_JAL),                            -- jal   x23, +12 (x23=304 -> PC=312 / idx 78)
+        76 => enc_r("00000" & VS_32B, 2, 1, "000", 4, OP_VEC0), -- FLUSHED (ID->EX): vadd.32 v4, v1, v2 (v4 stays 2)
+        77 => enc_i(77,  0, "000", 24, OP_IMM),                 -- FLUSHED (IF->ID): addi x24, x0, 77 (x24 stays 0)
+        78 => enc_i(328, 0, "000", 25, OP_IMM),                 -- addi  x25, x0, 328 (idx 82)
+        79 => enc_i(0,  25, "000", 26, OP_JALR),                -- jalr  x26, x25, 0 (x26=320 -> PC=328 / idx 82)
+        80 => enc_i(111, 0, '0' & VS_32B, 5, OP_VEC2),          -- FLUSHED (ID->EX): vaddi.32 v5, v0, 111 (v5 stays 20)
+        81 => enc_i(66,  0, "000", 27, OP_IMM),                 -- FLUSHED (IF->ID): addi x27, x0, 66 (x27 stays 0)
+        82 => enc_i(42,  0, "000",  0, OP_IMM),                 -- addi  x0, x0, 42 (x0 stays 0)
+        83 => enc_i(123, 0, "000", 28, OP_IMM),                 -- addi  x28, x0, 123 (sentinela pos-jalr)
         others => NOP_INS
     );
 
-    signal dmem : mem_t := (others => (others => '0'));
+    signal dmem : dmem_t := (others => (others => '0'));
     signal sim_done : boolean := false;
 begin
     dut : entity work.riscv_cpu_vector
@@ -206,8 +264,8 @@ begin
             valu_overflow_debug_o => valu_ovf
         );
 
-    imem_data <= IMEM(to_integer(unsigned(imem_addr(7 downto 2))))
-                 when unsigned(imem_addr(31 downto 2)) < 64 else NOP_INS;
+    imem_data <= IMEM(to_integer(unsigned(imem_addr(8 downto 2))))
+                 when unsigned(imem_addr(31 downto 2)) < 128 else NOP_INS;
     dmem_rdata <= dmem(to_integer(unsigned(dmem_addr(7 downto 2))));
 
     process(clk)
@@ -223,6 +281,7 @@ begin
 
     process
         variable stall_cnt : integer := 0;
+        variable flush_cnt : integer := 0;
         variable pc_before_pause : std_logic_vector(31 downto 0);
 
         procedure check_vreg(vr : integer; expected : integer; msg : string) is
@@ -267,10 +326,11 @@ begin
         wait for 2 * CLK_PERIOD;
         reset <= '0';
 
-        for cyc in 1 to 70 loop
+        for cyc in 1 to 120 loop
             wait until rising_edge(clk);
             wait for 1 ns;
             if hazard_stall = '1' then stall_cnt := stall_cnt + 1; end if;
+            if hazard_flush = '1' then flush_cnt := flush_cnt + 1; end if;
 
             if cyc = 19 then
                 load_enable <= '1';
@@ -299,15 +359,44 @@ begin
         check_vreg(9,  4132, "vauipc (0x1024)");
         check_vreg(10, 58,   "vaddi.32 after pause/resume + legacy custom-0 vaddi");
 
-        -- Coexistencia escalar
+        -- Coexistencia escalar (todas as 21 instrucoes RV32I + flush de controle)
+        check_reg(0,  0,    "x0 immutability");
         check_reg(1, 10, "scalar addi");
         check_reg(2, 7,  "scalar addi");
         check_reg(3, 17, "scalar add");
         check_reg(4, 17, "scalar lw");
         check_reg(5, 27, "scalar load-use + add");
         check_reg(6, 17, "scalar lw before vector op");
+        check_reg(7,  3,    "scalar sub");
+        check_reg(8,  2,    "scalar and");
+        check_reg(9,  2,    "scalar andi");
+        check_reg(10, 15,   "scalar or");
+        check_reg(11, 15,   "scalar ori");
+        check_reg(12, 13,   "scalar xor");
+        check_reg(13, 5,    "scalar xori");
+        check_reg(14, 24,   "scalar sll");
+        check_reg(15, 40,   "scalar slli");
+        check_reg(16, 5,    "scalar srl");
+        check_reg(17, 20,   "scalar srli");
+        check_reg(18, 4096, "scalar lui");
+        check_reg(19, 4352, "scalar auipc (0x1100)");
+        check_reg(20, 55,   "scalar beq not-taken");
+        check_reg(21, 0,    "scalar beq flush");
+        check_reg(22, 66,   "scalar bne not-taken");
+        check_reg(23, 304,  "scalar jal link");
+        check_reg(24, 0,    "scalar jal flush");
+        check_reg(25, 328,  "scalar jalr target setup");
+        check_reg(26, 320,  "scalar jalr link");
+        check_reg(27, 0,    "scalar jalr flush");
+        check_reg(28, 123,  "scalar post-jalr execution");
+        assert to_integer(signed(dmem(0))) = 17
+            report "FAIL sw: RAM[0] != 17" severity failure;
         assert stall_cnt = 1
             report "FAIL expected exact stall_cnt=1 (got " & integer'image(stall_cnt) & ")"
+            severity failure;
+        -- 1 bolha de flush_ex (load-use) + 4 flushes de controle (beq, bne, jal, jalr) = 5 ciclos
+        assert flush_cnt = 5
+            report "FAIL expected exact flush_cnt=5 (got " & integer'image(flush_cnt) & ")"
             severity failure;
 
         -- Verificacao multi-largura AVX (4, 8 e 16 bits, incluindo shifts R-type e resultados nao-nulos)
@@ -335,8 +424,9 @@ begin
         check_vreg_hex(30, x"00040004", "vslli.16 + vsll.16 isolation");
         check_vreg_hex(31, x"20002000", "vsrli.16 + vsrl.16 isolation");
 
-        report "PASS_SIMD: All 8 vector instructions across 4/8/16/32-bit AVX widths, v0 writability, " &
-               "vector forwarding, scalar RV32I coexistence (stalls=" & integer'image(stall_cnt) &
+        report "PASS_SIMD: All 8 vector instructions (4/8/16/32b), v0 writability, vector forwarding, " &
+               "all 21 scalar RV32I instructions, vector/scalar flush on branch/jump (stalls=" &
+               integer'image(stall_cnt) & ", flushes=" & integer'image(flush_cnt) &
                "), reset, and load_enable pause VERIFIED!" severity note;
 
         sim_done <= true;
