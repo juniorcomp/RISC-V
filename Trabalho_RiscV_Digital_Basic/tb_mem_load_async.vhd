@@ -234,16 +234,16 @@ begin
         write_imem(3, enc_i(10, 0, "000", 3, OP_IMM));                -- addi x3, x0, 10
         write_imem(4, enc_i(5,  3, "000", 4, OP_IMM));                -- addi x4, x3, 5 (=15)
 
-        -- 2. Liberar CPU para execucao do bloco inicial
+        -- 2. Liberar CPU para execucao parcial (pausar com instrucoes ativas em voo no pipeline)
         wait until falling_edge(clk);
         reset       <= '0';
         load_enable <= '0';
 
-        for cyc in 1 to 12 loop
+        for cyc in 1 to 6 loop
             wait until rising_edge(clk);
         end loop;
 
-        -- 3. Pausar na borda de descida, verificar congelamento de PC e recarregar IMEM/DMEM
+        -- 3. Pausar na borda de descida com add(MEM/WB), sw(EX/MEM), addi(ID/EX/IF/ID) em voo
         wait until falling_edge(clk);
         load_enable     <= '1';
         pc_before_pause := pc_debug;
@@ -254,6 +254,9 @@ begin
             assert pc_debug = pc_before_pause
                 report "FAIL pause: PC moved during load_enable=1"
                 severity failure;
+            assert to_integer(signed(dmem(1))) = 0
+                report "FAIL pause: sw escreveu na DMEM durante load_enable=1"
+                severity failure;
         end loop;
 
         reload_idx := to_integer(unsigned(pc_before_pause(9 downto 2)));
@@ -261,14 +264,22 @@ begin
         write_imem(reload_idx,     enc_i(8,  0, "010", 5, OP_LOAD)); -- lw   x5, 8(x0) (=777)
         write_imem(reload_idx + 1, enc_i(23, 5, "000", 6, OP_IMM));  -- addi x6, x5, 23 (=800)
 
-        -- 4. Retomar execucao e conferir preservacao de estado + novas instrucoes
+        -- 4. Retomar execucao e testar protecao contra escrita externa com load_enable = '0'
         wait until falling_edge(clk);
         load_enable <= '0';
 
-        for cyc in 1 to 10 loop
+        for cyc in 1 to 14 loop
             wait until rising_edge(clk);
         end loop;
         wait for 1 ns;
+
+        -- Pulsos externos com load_enable='0' devem ser bloqueados pelo mem_load_mux
+        write_imem(0, x"DEADBEEF");
+        write_dmem(0, x"DEADBEEF");
+        assert imem(0) /= x"DEADBEEF"
+            report "FAIL isolation: IMEM sobrescrita com load_enable=0" severity failure;
+        assert to_integer(signed(dmem(0))) = 42
+            report "FAIL isolation: DMEM sobrescrita com load_enable=0" severity failure;
 
         check_reg(1, 42,  "initial lw preserved");
         check_reg(2, 84,  "initial add preserved");

@@ -272,16 +272,16 @@ begin
         write_imem(4, enc_r("00000" & VS_8B, 3, 2, "000", 4, OP_VEC0));    -- vadd.8   v4, v2, v3 (0x00000000)
         write_imem(5, enc_s(4,  1, 0, "010", OP_STORE));                   -- sw       x1, 4(x0) (DMEM[1]=42)
 
-        -- 2. Liberar CPU para execucao do bloco inicial
+        -- 2. Liberar CPU para execucao parcial (pausar com instrucoes vetoriais e sw em voo)
         wait until falling_edge(clk);
         reset       <= '0';
         load_enable <= '0';
 
-        for cyc in 1 to 12 loop
+        for cyc in 1 to 6 loop
             wait until rising_edge(clk);
         end loop;
 
-        -- 3. Pausar na borda de descida, verificar congelamento de PC e recarregar IMEM/DMEM
+        -- 3. Pausar na borda de descida com v2(MEM/WB), v3(EX/MEM), v4(ID/EX), sw(IF/ID) em voo
         wait until falling_edge(clk);
         load_enable     <= '1';
         pc_before_pause := pc_debug;
@@ -292,6 +292,9 @@ begin
             assert pc_debug = pc_before_pause
                 report "FAIL pause: PC moved during load_enable=1"
                 severity failure;
+            assert to_integer(signed(dmem(1))) = 0
+                report "FAIL pause: sw escreveu na DMEM durante load_enable=1"
+                severity failure;
         end loop;
 
         reload_idx := to_integer(unsigned(pc_before_pause(9 downto 2)));
@@ -300,14 +303,22 @@ begin
         write_imem(reload_idx + 1, enc_i(23, 5, "000", 6, OP_IMM));           -- addi     x6, x5, 23 (=800)
         write_imem(reload_idx + 2, enc_i(5,  1, '0' & VS_32B, 5, OP_VEC2));   -- vaddi.32 v5, v1, 5 ([15,...])
 
-        -- 4. Retomar execucao e conferir preservacao de estado + novas instrucoes
+        -- 4. Retomar execucao e testar protecao contra escrita externa com load_enable = '0'
         wait until falling_edge(clk);
         load_enable <= '0';
 
-        for cyc in 1 to 10 loop
+        for cyc in 1 to 14 loop
             wait until rising_edge(clk);
         end loop;
         wait for 1 ns;
+
+        -- Pulsos externos com load_enable='0' devem ser bloqueados pelo mem_load_mux
+        write_imem(0, x"DEADBEEF");
+        write_dmem(0, x"DEADBEEF");
+        assert imem(0) /= x"DEADBEEF"
+            report "FAIL isolation: IMEM sobrescrita com load_enable=0" severity failure;
+        assert to_integer(signed(dmem(0))) = 42
+            report "FAIL isolation: DMEM sobrescrita com load_enable=0" severity failure;
 
         check_reg(1, 42,  "initial lw preserved");
         check_reg(5, 777, "reloaded lw from async DMEM");
@@ -315,6 +326,7 @@ begin
 
         check_vreg_hex(1, x"0000000A", "initial vaddi.32 preserved");
         check_vreg_hex(2, x"FFFFFFFF", "initial vaddi.8 preserved");
+        check_vreg_hex(3, x"01010101", "initial vaddi.8 v3 preserved");
         check_vreg_hex(4, x"00000000", "initial vadd.8 wrap-around preserved");
         check_vreg_hex(5, x"0000000F", "reloaded vaddi.32 after async IMEM load");
 
