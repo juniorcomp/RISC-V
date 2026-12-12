@@ -20,7 +20,7 @@ Extensão SIMD da CPU RISC-V de 32 bits em pipeline de cinco estágios, adiciona
 - **Relatório final:** [Relatorio/RiscVVetorial.pdf](Relatorio/RiscVVetorial.pdf)
 - **Fonte LaTeX:** [Relatorio/LaTeX/main.tex](Relatorio/LaTeX/main.tex)
 - **Circuito Digital:** [Circuito.dig](Circuito.dig)
-- **Testbench GHDL:** [tb_riscv_simd.vhd](tb_riscv_simd.vhd)
+- **Testbench GHDL:** [tb_riscv_simd.vhd](tb_riscv_simd.vhd) e [tb_mem_load_async.vhd](tb_mem_load_async.vhd)
 - **Referência vetorial:** [REFERENCIA_INSTRUCOES_VETORIAIS.md](REFERENCIA_INSTRUCOES_VETORIAIS.md)
 - **Referência escalar:** [REFERENCIA_INSTRUCOES.md](REFERENCIA_INSTRUCOES.md)
 - **Guia de setup Digital + GHDL:** [TUTORIAL_SETUP.md](TUTORIAL_SETUP.md)
@@ -29,12 +29,14 @@ Extensão SIMD da CPU RISC-V de 32 bits em pipeline de cinco estágios, adiciona
 
 ```powershell
 .\compile_vhdl.bat
-ghdl -a --std=08 --ieee=synopsys tb_riscv_simd.vhd tb_valu_isolation.vhd tb_bench_simd.vhd
+ghdl -a --std=08 --ieee=synopsys tb_riscv_simd.vhd tb_valu_isolation.vhd tb_bench_simd.vhd tb_mem_load_async.vhd
 # Validação das 8 instruções vetoriais + coexistência escalar (com waveform opcional --vcd)
 ghdl -r --std=08 --ieee=synopsys tb_riscv_simd --vcd=wave_simd.vcd
 # Isolamento de carry/overflow (ADD/SUB) e subpalavras de 4, 8, 16 e 32 bits
 ghdl -r --std=08 --ieee=synopsys tb_valu_isolation
 # Benchmark SIMD de 16 elementos (35 ciclos vs. 119 escalar -> speedup 3,40x)
 ghdl -r --std=08 --ieee=synopsys tb_bench_simd
+# Validação de carga assíncrona de IMEM e DMEM via mem_load_mux
+ghdl -r --std=08 --ieee=synopsys tb_mem_load_async
 ```
-Saída esperada: `PASS_SIMD`, `PASS_VALU_ISOLATION` e `BENCH_SIMD_16: cycles=35 instrs=25 flushes=3 stalls=0 lane0=64 sum_4lanes=256`. O arquivo `wave_simd.vcd` pode ser aberto no GTKWave para inspeção gráfica dos sinais.
+Saída esperada: `PASS_SIMD`, `PASS_VALU_ISOLATION`, `BENCH_SIMD_16: cycles=35 instrs=25 flushes=3 stalls=0 lane0=64 sum_4lanes=256` e `PASS_MEM_LOAD_SIMD`. O arquivo `wave_simd.vcd` pode ser aberto no GTKWave para inspeção gráfica dos sinais.

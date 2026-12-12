@@ -86,17 +86,18 @@ Splitter: 32 bits → [2, 8, 22]
   - Saída 2: bits 10-31 (descartar - não usado)
 ```
 
-### Memória de Instruções (ROM)
+### Memória de Instruções (`EEPROMDualPort` / IMEM)
+A memória de instruções (`IMEM`, `EEPROMDualPort` com `isProgramMemory=true`) suporta carga assíncrona via `imem_load_mux` (`mem_load_mux.vhd`) quando `Load Enable` (`load_enable_i`) está ativo:
 ```
-imem_addr_o (32 bits) → Splitter → Saída 1 (8 bits) → ROM Address
-ROM Data → imem_data_i
+load_enable_i = '0': imem_addr_o (bits 9:2 via Splitter) → IMEM Address
+load_enable_i = '1': Ext IMEM Addr / Ext IMEM Data / Ext IMEM WE / Ext IMEM Clk → IMEM
+IMEM Data Out → imem_data_i
 ```
 
-### Memória de Dados (RAM)
+### Memória de Dados (`RAMDualPort` / DMEM)
 ```
-dmem_addr_o (32 bits) → Splitter → Saída 1 (8 bits) → RAM Address
-dmem_wdata_o → RAM Data In
-dmem_we_o → RAM Write Enable
+load_enable_i = '0': dmem_addr_o (bits 9:2), dmem_wdata_o, dmem_we_o, clk → RAM
+load_enable_i = '1': Ext RAM Addr / Ext RAM Data / Ext RAM WE / Ext RAM Clk → RAM
 RAM Data Out → dmem_rdata_i
 ```
 
@@ -113,18 +114,18 @@ RAM Data Out → dmem_rdata_i
 
 ## 6. Procedimento de Execução
 
-1. Ative `load_enable_i = 1`
-2. Carregue o programa na ROM
+1. Ative `Load Enable = 1` (`load_enable_i = 1`)
+2. Carregue o programa na `IMEM` (`EEPROMDualPort`) via `Ext IMEM Addr/Data/WE/Clk` (ou pelo editor **Edit content** da `IMEM`) e, se necessário, dados iniciais na `DMEM` via `Ext RAM Addr/Data/WE/Clk`
 3. Aplique `reset_i = 1` por alguns ciclos
 4. Desative `reset_i = 0`
-5. Desative `load_enable_i = 0`
+5. Desative `Load Enable = 0` (`load_enable_i = 0`)
 6. A CPU executará a partir do endereço 0x00000000
 
 ---
 
-## 7. Exemplo de Programa para a ROM
+## 7. Exemplo de Programa para a IMEM
 
-O programa abaixo já está carregado no `Circuito.dig`. Para reconstruir do zero, carregue na ROM em formato hexadecimal:
+O programa abaixo já está pré-carregado na `IMEM` de `Circuito.dig`. Para reconstruir do zero ou recarregar em `Edit content`, utilize em formato hexadecimal:
 
 ```hex
 00500093   # addi x1, x0, 5     (x1 = 5)
@@ -134,9 +135,8 @@ O programa abaixo já está carregado no `Circuito.dig`. Para reconstruir do zer
 ```
 
 **Para carregar no Digital:**
-1. Clique com o botão direito na ROM
-2. Selecione **Edit content**
-3. Cole os valores hexadecimais (um por linha, sem os comentários)
+1. Clique com o botão direito na `IMEM` (`EEPROMDualPort`) → **Edit content** (ou use os pinos `Ext IMEM Addr/Data/WE/Clk` com `Load Enable = 1` durante a simulação)
+2. Cole os valores hexadecimais (um por linha, sem os comentários)
 
 ---
 

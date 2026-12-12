@@ -4,7 +4,7 @@
   <attributes />
   <visualElements>
     <visualElement>
-      <elementName>ROM</elementName>
+      <elementName>EEPROMDualPort</elementName>
       <elementAttributes>
         <entry>
           <string>AddrBits</string>
@@ -12,18 +12,22 @@
         </entry>
         <entry>
           <string>Label</string>
-          <string>ROM</string>
+          <string>IMEM</string>
         </entry>
         <entry>
           <string>Bits</string>
           <int>32</int>
         </entry>
         <entry>
+          <string>isProgramMemory</string>
+          <boolean>true</boolean>
+        </entry>
+        <entry>
           <string>Data</string>
           <data>5030db,30315b,620818b,4620820b,620b28b,ff0135b,1013db,273040b,8004db,94850b,13</data>
         </entry>
       </elementAttributes>
-      <pos x="300" y="-320" />
+      <pos x="300" y="-340" />
     </visualElement>
     <visualElement>
       <elementName>Clock</elementName>
@@ -805,6 +809,232 @@
       </elementAttributes>
       <pos x="1100" y="620" />
     </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>CPU_IMEM_ADDR</string>
+        </entry>
+      </elementAttributes>
+      <pos x="260" y="-320" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>IMEM_ADDR</string>
+        </entry>
+      </elementAttributes>
+      <pos x="300" y="-340" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>IMEM_DATA</string>
+        </entry>
+      </elementAttributes>
+      <pos x="300" y="-320" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>IMEM_WE</string>
+        </entry>
+      </elementAttributes>
+      <pos x="300" y="-300" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>IMEM_CLK</string>
+        </entry>
+      </elementAttributes>
+      <pos x="300" y="-280" />
+    </visualElement>
+    <visualElement>
+      <elementName>ExternalFile</elementName>
+      <elementAttributes>
+        <entry>
+          <string>applicationType</string>
+          <appType>GHDL</appType>
+        </entry>
+        <entry>
+          <string>ghdlOptions</string>
+          <string>--std=08 --ieee=synopsys --workdir=.</string>
+        </entry>
+        <entry>
+          <string>Label</string>
+          <string>imem_load_mux</string>
+        </entry>
+        <entry>
+          <string>externalInputs</string>
+          <string>load_enable_i,cpu_addr_i:8,cpu_wdata_i:32,cpu_we_i,cpu_clk_i,ext_addr_i:8,ext_wdata_i:32,ext_we_i,ext_clk_i</string>
+        </entry>
+        <entry>
+          <string>externalOutputs</string>
+          <string>ram_addr_o:8,ram_wdata_o:32,ram_we_o,ram_clk_o</string>
+        </entry>
+        <entry>
+          <string>Width</string>
+          <int>12</int>
+        </entry>
+        <entry>
+          <string>CodeFile</string>
+          <file>mem_load_mux.vhd</file>
+        </entry>
+      </elementAttributes>
+      <pos x="-580" y="680" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>LOAD_EN</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-580" y="680" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>CPU_IMEM_ADDR</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-580" y="700" />
+    </visualElement>
+    <visualElement>
+      <elementName>Const</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Value</string>
+          <long>0</long>
+        </entry>
+        <entry>
+          <string>Bits</string>
+          <int>32</int>
+        </entry>
+      </elementAttributes>
+      <pos x="-620" y="720" />
+    </visualElement>
+    <visualElement>
+      <elementName>Const</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Value</string>
+          <long>0</long>
+        </entry>
+      </elementAttributes>
+      <pos x="-620" y="740" />
+    </visualElement>
+    <visualElement>
+      <elementName>Const</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Value</string>
+          <long>0</long>
+        </entry>
+      </elementAttributes>
+      <pos x="-620" y="760" />
+    </visualElement>
+    <visualElement>
+      <elementName>In</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>Ext IMEM Addr</string>
+        </entry>
+        <entry>
+          <string>Bits</string>
+          <int>8</int>
+        </entry>
+      </elementAttributes>
+      <pos x="-740" y="780" />
+    </visualElement>
+    <visualElement>
+      <elementName>In</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>Ext IMEM Data</string>
+        </entry>
+        <entry>
+          <string>Bits</string>
+          <int>32</int>
+        </entry>
+      </elementAttributes>
+      <pos x="-740" y="800" />
+    </visualElement>
+    <visualElement>
+      <elementName>In</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>Ext IMEM WE</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-740" y="820" />
+    </visualElement>
+    <visualElement>
+      <elementName>In</elementName>
+      <elementAttributes>
+        <entry>
+          <string>Label</string>
+          <string>Ext IMEM Clk</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-740" y="840" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>IMEM_ADDR</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-340" y="680" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>IMEM_DATA</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-340" y="700" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>IMEM_WE</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-340" y="720" />
+    </visualElement>
+    <visualElement>
+      <elementName>Tunnel</elementName>
+      <elementAttributes>
+        <entry>
+          <string>NetName</string>
+          <string>IMEM_CLK</string>
+        </entry>
+      </elementAttributes>
+      <pos x="-340" y="740" />
+    </visualElement>
   </visualElements>
   <wires>
     <wire>
@@ -948,8 +1178,8 @@
       <p2 x="280" y="-280" />
     </wire>
     <wire>
-      <p1 x="280" y="-280" />
-      <p2 x="300" y="-280" />
+      <p1 x="280" y="-260" />
+      <p2 x="300" y="-260" />
     </wire>
     <wire>
       <p1 x="-40" y="280" />
@@ -1121,7 +1351,7 @@
     </wire>
     <wire>
       <p1 x="240" y="-320" />
-      <p2 x="300" y="-320" />
+      <p2 x="260" y="-320" />
     </wire>
     <wire>
       <p1 x="640" y="60" />
@@ -1342,6 +1572,34 @@
     <wire>
       <p1 x="1100" y="620" />
       <p2 x="1140" y="620" />
+    </wire>
+    <wire>
+      <p1 x="-620" y="720" />
+      <p2 x="-580" y="720" />
+    </wire>
+    <wire>
+      <p1 x="-620" y="740" />
+      <p2 x="-580" y="740" />
+    </wire>
+    <wire>
+      <p1 x="-620" y="760" />
+      <p2 x="-580" y="760" />
+    </wire>
+    <wire>
+      <p1 x="-740" y="780" />
+      <p2 x="-580" y="780" />
+    </wire>
+    <wire>
+      <p1 x="-740" y="800" />
+      <p2 x="-580" y="800" />
+    </wire>
+    <wire>
+      <p1 x="-740" y="820" />
+      <p2 x="-580" y="820" />
+    </wire>
+    <wire>
+      <p1 x="-740" y="840" />
+      <p2 x="-580" y="840" />
     </wire>
   </wires>
   <measurementOrdering />
