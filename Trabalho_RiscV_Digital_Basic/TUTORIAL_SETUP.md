@@ -87,7 +87,7 @@ Splitter: 32 bits → [2, 8, 22]
 ```
 
 ### Memória de Instruções (`EEPROMDualPort` / IMEM)
-A memória de instruções (`IMEM`, `EEPROMDualPort` com `isProgramMemory=true`) suporta carga assíncrona via `imem_load_mux` (`mem_load_mux.vhd`) quando `Load Enable` (`load_enable_i`) está ativo:
+A memória de instruções (`IMEM`, `EEPROMDualPort` com `isProgramMemory=true`) suporta carga assíncrona via segunda instância de `mem_load_mux.vhd` quando `Load Enable` (`load_enable_i`) está ativo (mantenha `Label = mem_load_mux` no componente externo para coincidir com `entity mem_load_mux` exigida pelo GHDL do Digital):
 ```
 load_enable_i = '0': imem_addr_o (bits 9:2 via Splitter) → IMEM Address
 load_enable_i = '1': Ext IMEM Addr / Ext IMEM Data / Ext IMEM WE / Ext IMEM Clk → IMEM
@@ -151,6 +151,8 @@ O programa abaixo já está pré-carregado na `IMEM` de `Circuito.dig`. Para rec
 | `stage_if/id/ex_pc_o` | PC em cada estágio |
 | `hazard_stall_o` | Indica stall |
 | `hazard_flush_o` | Indica flush |
+| `alu_carry_debug_o` | Flag de *carry* (*not-borrow* na subtração) da ALU |
+| `alu_overflow_debug_o` | Flag de *overflow* com sinal da ALU |
 
 Use `reg_sel_i` (0-31) para selecionar qual registrador observar em `reg_debug_o`.
 

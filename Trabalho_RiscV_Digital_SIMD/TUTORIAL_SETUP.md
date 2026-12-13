@@ -55,7 +55,7 @@ chmod +x compile_vhdl.sh
 ## 3. Configurar o Digital
 
 1. Abra o Digital → **Edit → Settings**
-2. Na aba **Advanced**, configure:
+2. Na aba **External**, configure:
    - **GHDL**: Caminho do executável (ou deixe vazio se GHDL estiver no PATH)
 
 ---
@@ -103,7 +103,7 @@ Splitter: 32 bits → [2, 8, 22]
 ```
 
 ### Memória de Instruções (`EEPROMDualPort` / IMEM)
-A memória de instruções (`IMEM`, `EEPROMDualPort` com `isProgramMemory=true`) suporta carga assíncrona via `imem_load_mux` (`mem_load_mux.vhd`) quando `Load Enable` (`load_enable_i`) está ativo:
+A memória de instruções (`IMEM`, `EEPROMDualPort` com `isProgramMemory=true`) suporta carga assíncrona via segunda instância de `mem_load_mux.vhd` quando `Load Enable` (`load_enable_i`) está ativo (mantenha `Label = mem_load_mux` no componente externo para coincidir com `entity mem_load_mux` exigida pelo GHDL do Digital):
 ```
 load_enable_i = '0': imem_addr_o (bits 9:2 via Splitter) → IMEM Address
 load_enable_i = '1': Ext IMEM Addr / Ext IMEM Data / Ext IMEM WE / Ext IMEM Clk → IMEM
@@ -145,6 +145,8 @@ RAM Data Out → dmem_rdata_i
 | `vreg_debug_lane2_o` | 32 | Lane 2 (bits 95:64) do vreg selecionado |
 | `vreg_debug_lane3_o` | 32 | Lane 3 (bits 127:96) do vreg selecionado |
 | `valu_result_lane*_o` | 32 | Resultado da VALU por lane |
+| `valu_carry_debug_o` | 4 | Flags de *carry*/*not-borrow* por *lane* (bit 31 da *lane*) |
+| `valu_overflow_debug_o` | 4 | Flags de *overflow* com sinal por *lane* |
 
 > **Nota:** As saídas vetoriais já estão divididas em 4 lanes de 32 bits para compatibilidade com o limite de 64 bits do Splitter do Digital.
 
@@ -203,6 +205,8 @@ Programa de teste pré-carregado na `IMEM` (`test_vector.asm`, formato hexadecim
 | `stage_if/id/ex_pc_o` | PC em cada estágio |
 | `hazard_stall_o` | Indica stall |
 | `hazard_flush_o` | Indica flush |
+| `alu_carry_debug_o` | Flag de *carry* (*not-borrow* na subtração) da ALU escalar |
+| `alu_overflow_debug_o` | Flag de *overflow* com sinal da ALU escalar |
 
 Use `reg_sel_i` (0-31) para selecionar qual registrador escalar observar em `reg_debug_o`.
 
