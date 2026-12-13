@@ -872,7 +872,7 @@
         </entry>
         <entry>
           <string>Label</string>
-          <string>imem_load_mux</string>
+          <string>mem_load_mux</string>
         </entry>
         <entry>
           <string>externalInputs</string>
@@ -1431,6 +1431,10 @@
     </wire>
     <wire>
       <p1 x="280" y="-280" />
+      <p2 x="280" y="-260" />
+    </wire>
+    <wire>
+      <p1 x="280" y="-260" />
       <p2 x="280" y="20" />
     </wire>
     <wire>
