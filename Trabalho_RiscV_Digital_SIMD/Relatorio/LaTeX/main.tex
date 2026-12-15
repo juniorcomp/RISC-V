@@ -184,7 +184,9 @@ A Figura~\ref{fig:pipeline_simd} ilustra a integração entre o estágio \texttt
   % Vector Forwarding Unit
   \node[ctrl, below=0.65cm of vex] (vfwd) {\textbf{Vector Forwarding Unit}\\MEM/WB (128b) $\to$ EX};
   \draw[->, dashed, pescorange, thick] (vmem.south) |- (vfwd.east);
-  \draw[->, dashed, pescorange, thick] (vwb.south) -- ++(0,-1.15) -| (vfwd.south);
+  \coordinate (vfwd-route) at ([yshift=-0.33cm]vfwd.south);
+  \draw[->, dashed, pescorange, thick] (vwb.south) -- (vwb.south |- vfwd-route)
+    -- (vfwd-route) -- (vfwd.south);
   \draw[->, pescorange, thick] (vfwd.north) -- (vex.south);
 \end{tikzpicture}
 \caption{Microarquitetura híbrida de cinco estágios em \texttt{riscv\_cpu\_vector.vhd}: estágio \texttt{IF} compartilhado alimentando o caminho escalar (32~bits) e o caminho vetorial SIMD (128~bits) com 4 núcleos CLA configuráveis.}

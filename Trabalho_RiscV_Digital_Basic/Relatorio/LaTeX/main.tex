@@ -161,14 +161,19 @@ A Figura~\ref{fig:pipeline_basic} ilustra a organização dos cinco estágios, o
 
   % Setas de controle / forwarding
   \draw[->, dashed, pescorange, thick] (exmem.south) |- (fwd.east);
-  \draw[->, dashed, pescorange, thick] (memwb.south) -- ++(0,-1.55) -| (fwd.south);
+  \coordinate (fwd-route) at ([yshift=-0.33cm]fwd.south);
+  \draw[->, dashed, pescorange, thick] (memwb.south) -- (memwb.south |- fwd-route)
+    -- (fwd-route) -- (fwd.south);
   \draw[->, pescorange, thick] (fwd.north) -- (ex.south);
   \draw[->, pescmid, thick] (haz.west) -| (if.south);
   \draw[->, pescmid, thick] (haz.north) -- (id.south);
   \draw[->, pescmid, thick] (haz.east) -| (idex.south);
 
   % Bypass WB -> ID
-  \draw[->, thick, pescteal, dotted] (wb.north) -- ++(0,1.25) -| node[above, pos=0.25, font=\tiny\bfseries, text=pescteal] {Write-Back + Bypass interno WB$\to$ID} (id.north);
+  \coordinate (bypass-route) at ([yshift=0.30cm]ram.north);
+  \draw[->, thick, pescteal, dotted] (wb.north) -- (wb.north |- bypass-route)
+    -- node[above, font=\tiny\bfseries, text=pescteal] {Write-Back + Bypass interno WB$\to$ID}
+    (id.north |- bypass-route) -- (id.north);
 \end{tikzpicture}
 \caption{Diagrama microarquitetural da CPU RISC-V básica: pipeline de 5 estágios, memórias separadas ROM/RAM, unidades de \emph{forwarding}/\emph{hazards} e \emph{bypass} interno WB$\to$ID.}
 \label{fig:pipeline_basic}
